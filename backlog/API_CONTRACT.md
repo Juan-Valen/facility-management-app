@@ -1,0 +1,300 @@
+# WeClean REST API Contract
+
+Contract between the WeClean app (KMP client) and the backend.
+**Client:** Tanvir (done) · **Backend + DB:** Juan
+Client code: `applications/facilitymanagement/sharedLogic/src/commonMain/kotlin/fi/metropolia/facilitymanagement/data/`
+
+---
+
+## 1. Connecting the app to the backend
+
+| Step | Where | What |
+|---|---|---|
+| 1 | Backend | Serve the endpoints below under `/api/` on port `8080` |
+| 2 | `data/remote/ApiConfig.kt` | `useMockData = false` |
+| 3 | `androidMain/.../ApiConfig.android.kt` | Base URL for Android (default `http://10.0.2.2:8080/api/` = emulator → host PC) |
+| 4 | `iosMain/.../ApiConfig.ios.kt` | Base URL for iOS (default `http://localhost:8080/api/`) |
+| 5 | Real phone | Use the PC's LAN IP, e.g. `http://192.168.1.20:8080/api/` |
+
+The base URL **must end with `/`**. Endpoint paths are relative (no leading `/`).
+
+### Client file map
+
+| File | Role |
+|---|---|
+| `data/Models.kt` | Domain models = response DTOs (`Shift`, `Product`, `Cart`, `CartItem`, `OrderSummary`, `Area`, `KeyRing`, `AreaStats`, `KeyItem`) |
+| `data/remote/Dtos.kt` | Request bodies (`LoginRequest`, `AddToCartRequest`, `SetQuantityRequest`, …) |
+| `data/remote/ApiConfig.kt` | `ApiConfig` (base URL, mock switch, timeout) + `Endpoints` (all paths) |
+| `data/remote/WeCleanApi.kt` | Ktor client, one function per endpoint, bearer token (`Session`) |
+| `data/repository/WeCleanRepository.kt` | `RemoteRepository` (real API) / `MockRepository` (stateful demo backend, follows the same rules) / `ServiceLocator` |
+| `sharedLogic/src/commonTest/.../WeCleanApiTest.kt` | API tests with Ktor `MockEngine` |
+
+Stack: Ktor 3.6.1 · kotlinx.serialization 1.13.0 · coroutines 1.11.0
+
+---
+
+## 2. Conventions
+
+| Topic | Rule |
+|---|---|
+| Format | JSON, `Content-Type: application/json`, UTF-8 |
+| Auth | `POST /auth/login` returns a token. All other requests send `Authorization: Bearer <token>` |
+| Dates | `YYYY-MM-DD` (ISO 8601). Timestamps `YYYY-MM-DDTHH:mm:ssZ` |
+| Enums | Case-sensitive strings, exactly as listed |
+| IDs | Strings |
+| Unknown fields | Ignored by the client, so extra fields are safe |
+| Optional fields | May be omitted or `null` (marked `?`) |
+| Timeout | 15 s connect / request |
+| Errors | Non-2xx status + `{"message": "..."}`. The client shows a generic message |
+
+### Status codes
+
+| Code | When |
+|---|---|
+| 200 | OK (GET, actions) |
+| 201 | Created (`POST /cart/checkout`, `POST /areas/{id}/audits`) |
+| 400 | Invalid body / params |
+| 401 | Missing or invalid token |
+| 404 | Resource not found (e.g. unknown barcode) |
+| 409 | Conflict (cart quantity > stock, key already checked out) |
+| 500 | Server error |
+
+---
+
+## 3. Endpoints
+
+| # | Method | Path | Used by (screen) | Client function |
+|---|---|---|---|---|
+| 1 | POST | `auth/login` | Login (Juan) | `login()` |
+| 2 | GET | `shifts?from=&to=` | Shifts: week strip / month view | `getShifts()` |
+| 3 | GET | `shifts/{id}` | (future detail) | `getShift()` |
+| 4 | GET | `products?query=&status=` | Supplies: list, search, stock filter | `getProducts()` |
+| 5 | GET | `products/{id}` | (future detail) | `getProduct()` |
+| 6 | GET | `products/barcode/{barcode}` | Supplies: barcode scan | `getProductByBarcode()` |
+| 7 | GET | `cart` | Supplies badge, Cart screen | `getCart()` |
+| 8 | POST | `cart/items` | Supplies: Add to Cart | `addToCart()` |
+| 9 | PUT | `cart/items/{productId}` | Cart / product stepper (−/+) | `setCartQuantity()` |
+| 10 | DELETE | `cart/items/{productId}` | Cart: remove item | `removeFromCart()` |
+| 11 | DELETE | `cart` | Cart: Clear | `clearCart()` |
+| 12 | POST | `cart/checkout` | Cart: Place Order | `checkout()` |
+| 13 | GET | `orders` | Cart: Recent orders | `getOrders()` |
+| 14 | GET | `areas` | Areas | `getAreas()` |
+| 15 | GET | `areas/stats` | Areas: stat tiles | `getAreaStats()` |
+| 16 | POST | `areas/{areaId}/audits` | Areas: Log Custodial Audit | `logAudit()` |
+| 17 | POST | `keyrings/{keyRingId}/verify` | Areas: NFC Check | `verifyKeyRing()` |
+| 18 | GET | `keys` | Keys | `getKeys()` |
+| 19 | POST | `keys/{keyId}/checkout` | Keys: Check out | `checkoutKey()` |
+| 20 | POST | `keys/{keyId}/return` | Keys: Return key | `returnKey()` |
+
+When each one is called:
+- **Launch:** #2 (current week), #4, #7, #13, #14, #15, #18.
+- **Shifts:**
+  - Changing week calls #2 for that week.
+  - Opening month view calls #2 for that month.
+  - Ranges already loaded are cached until refresh.
+- **Supplies search:** #4 is called 300 ms after typing stops. Only the latest request is used.
+- **Cart:** the change shows immediately, then the server's cart replaces it. If the call fails, the change is undone.
+- **Refresh button:** reloads the current tab.
+
+### 1. `POST /auth/login`
+Request
+```json
+{ "email": "marcus@weclean.fi", "password": "secret" }
+```
+Response `200`
+```json
+{ "token": "eyJhbGciOi...", "user": { "id": "u1", "name": "Marcus Vance", "role": "CLEANER" } }
+```
+Errors: `401` wrong credentials. The client stores both in `Session`; `user.id` is used for key checkout.
+
+### 2. `GET /shifts?from=2026-11-16&to=2026-11-22`
+Returns all shifts with `from <= date <= to`. The range is a week (Mon–Sun) or a whole month (1st to last day).
+```json
+[
+  { "id": "s1", "date": "2026-11-19", "title": "Sanitization", "employee": "Marcus Vance",
+    "type": "Normal", "time": "07:00 – 15:00", "location": "Surgery Wing 3B",
+    "notes": "Standard surface sanitization." }
+]
+```
+
+| Field | Type | Notes |
+|---|---|---|
+| id | string | Unique across all dates |
+| date | string | `YYYY-MM-DD` |
+| title | string | Card title |
+| employee | string | Display name |
+| type | enum | `Normal` · `Training` · `Hazardous` (chip color) |
+| time | string | Display text, e.g. `07:00 – 15:00` (sorted as text within a day) |
+| location | string | |
+| notes | string? | Default `""` |
+
+### 3. `GET /shifts/{id}`
+Response: a single `Shift`. `404` if not found.
+
+### 4. `GET /products?query=glove&status=LowStock`
+Both parameters are optional; the client leaves out empty ones.
+- `query`: case-insensitive "contains" match on `id`, `name`, `description` or `barcode`.
+- `status`: `InStock` (stock ≥ 10), `LowStock` (1–9) or `OutOfStock` (0).
+```json
+[
+  { "id": "PRD-7702", "barcode": "6430012345678", "name": "ViroGuard Broad-Spectrum Disinfectant",
+    "description": "Hospital-Grade Disinfectant & Virucide Spray | 1L RTU",
+    "stock": 18, "details": "Contact time 60 s.", "imageUrl": null }
+]
+```
+
+| Field | Type | Notes |
+|---|---|---|
+| id | string | Shown as the `PRD-xxxx` chip |
+| barcode | string | EAN/UPC, unique |
+| name, description | string | |
+| stock | int | `0` → Out of Stock · `< 10` → Low Stock · otherwise In Stock |
+| details | string? | Product Details dialog |
+| imageUrl | string? | Not rendered yet |
+
+### 5. `GET /products/{id}` · 6. `GET /products/barcode/{barcode}`
+Response: a single `Product`. `404` if unknown (the app shows "No product found for …").
+
+### Cart (#7–#12)
+The cart is stored on the server per user (identified by the token). Every cart endpoint except checkout returns the **full updated cart**:
+```json
+{ "items": [
+    { "product": { "id": "PRD-7702", "barcode": "6430012345678", "name": "ViroGuard ...",
+                   "description": "...", "stock": 18 }, "quantity": 2 }
+] }
+```
+
+| Endpoint | Body | Rule |
+|---|---|---|
+| `POST cart/items` | `{ "productId": "PRD-7702", "quantity": 1 }` | Adds to the existing quantity. `409` if the total would exceed stock. `404` for an unknown product |
+| `PUT cart/items/{productId}` | `{ "quantity": 3 }` | Sets the absolute quantity. `0` removes the item. `409` if above stock |
+| `DELETE cart/items/{productId}` | – | Removes the item (no error if it isn't in the cart) |
+| `DELETE cart` | – | Empties the cart → `{ "items": [] }` |
+| `GET cart` | – | Current cart (empty `items` if none) |
+
+Keep items in the order they were added.
+
+### 12. `POST /cart/checkout`
+No body. The server must:
+1. Check that every item's quantity is ≤ stock (otherwise `409`).
+2. Create the order.
+3. Reduce stock.
+4. Empty the cart.
+
+`400` if the cart is empty.
+
+Response `201`
+```json
+{ "id": "ORD-1001", "status": "PLACED", "createdAt": "2026-11-19T10:00:00Z", "totalQuantity": 3 }
+```
+
+### 13. `GET /orders`
+The user's orders, newest first: `OrderSummary[]` (same shape as the checkout response).
+
+### 14. `GET /areas`
+```json
+[
+  {
+    "id": "a1", "name": "Surgery Wing 3B - Sterile Corridor", "zone": "Zone 3B-S",
+    "category": "High Sanitation / Bio-Grade", "lastCleaned": "Cleaned 25m ago",
+    "chemicals": ["Virucidal RTU (500ml)", "Microfiber Spun-lace", "Bio-Neutralizer Foam"],
+    "keyRings": [
+      { "id": "k1", "name": "Key Ring #04", "info": "Tag: #NF-8821 • Slot A2",
+        "kind": "NfcRing", "nfcTag": "NF-8821", "present": true },
+      { "id": "k2", "name": "Emergency Egress Master #01", "info": "Vault Slot A3 • Armed",
+        "kind": "VaultMaster", "nfcTag": null, "present": true }
+    ]
+  }
+]
+```
+
+| Field | Type | Notes |
+|---|---|---|
+| lastCleaned | string | Display text (the backend formats it) |
+| chemicals | string[] | Default `[]` |
+| keyRings[].kind | enum | `NfcRing` (shows the NFC Check button) · `VaultMaster` (shows Locked) |
+| keyRings[].nfcTag | string? | Sent back on verify |
+| keyRings[].present | bool | Counts toward "x / y Present" |
+
+### 15. `GET /areas/stats`
+```json
+{ "activeZones": 14, "chemicals": 32, "keysOut": 28 }
+```
+
+### 16. `POST /areas/{areaId}/audits`
+Request
+```json
+{ "note": null }
+```
+Response `201`
+```json
+{ "id": "AUD-1", "areaId": "a1", "createdAt": "2026-11-19T10:00:00Z" }
+```
+The backend should also update the area's `lastCleaned`.
+
+### 17. `POST /keyrings/{keyRingId}/verify`
+Request
+```json
+{ "nfcTag": "NF-8821" }
+```
+Response `200`
+```json
+{ "keyRingId": "k1", "verified": true }
+```
+`verified = false` if the tag doesn't match or the ring is not present.
+
+### 18. `GET /keys`
+```json
+[ { "id": "key1", "name": "Key Ring #04", "tag": "#NF-8821", "area": "Surgery Wing 3B", "checkedOutBy": "Marcus Vance" } ]
+```
+`checkedOutBy: null` means the key is available.
+
+### 19. `POST /keys/{keyId}/checkout`
+Request `{ "employeeId": "u1" }` (from `Session.user.id`) → returns the updated `KeyItem` with `checkedOutBy` = that user's name. `409` if the key is already out.
+
+### 20. `POST /keys/{keyId}/return`
+No body → returns the updated `KeyItem` with `checkedOutBy: null`.
+
+---
+
+## 4. Suggested database schema
+
+```sql
+users        (id PK, name, email UNIQUE, password_hash, role)
+shifts       (id PK, date, title, employee_id FK users, type, start_time, end_time, location, notes)
+products     (id PK, barcode UNIQUE, name, description, stock INT, details, image_url)
+cart_items   (user_id FK users, product_id FK products, quantity INT, added_at, PK(user_id, product_id))
+orders       (id PK, user_id FK users, status, created_at)
+order_items  (order_id FK orders, product_id FK products, quantity INT, PK(order_id, product_id))
+areas        (id PK, name, zone, category, last_cleaned_at)
+area_chemicals (area_id FK areas, name)
+key_rings    (id PK, area_id FK areas, name, info, kind, nfc_tag, present BOOL)
+audits       (id PK, area_id FK areas, user_id FK users, note, created_at)
+keys         (id PK, name, tag, area, checked_out_by FK users NULL)
+```
+Mapping notes:
+- `shifts.time` is `"start – end"`, built from `start_time` and `end_time`.
+- `shifts.employee` is `users.name`.
+- `areas.lastCleaned` is display text built from `last_cleaned_at`.
+
+---
+
+## 5. Testing
+
+```bash
+# Quick check (backend running)
+curl "http://localhost:8080/api/shifts?from=2026-11-16&to=2026-11-22"
+curl http://localhost:8080/api/products/barcode/6430012345678
+
+# Client tests
+cd applications/facilitymanagement
+./gradlew :sharedLogic:testAndroidHostTest :sharedUI:testAndroidHostTest
+```
+- Android emulator: the host PC is `10.0.2.2`.
+- Cleartext HTTP is enabled for development only: `usesCleartextTraffic` in `AndroidManifest.xml` and `NSAllowsLocalNetworking` in iOS `Info.plist`. Use HTTPS in production and remove both.
+- Mock data (`MockData.kt`) mirrors these examples, so the UI looks the same with mock and real data.
+
+## 6. Not wired yet (client)
+- Login UI (Juan) must call `WeCleanApi.login()`. The token and user are stored in `Session`.
+- Real NFC and camera barcode scanning: the UI uses manual entry and a simulated NFC check for now.
+- `imageUrl` is not rendered yet; the app shows a placeholder icon.

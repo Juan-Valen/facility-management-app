@@ -1,0 +1,196 @@
+package fi.metropolia.facilitymanagement
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Receipt
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import fi.metropolia.facilitymanagement.data.CartItem
+import fi.metropolia.facilitymanagement.data.OrderSummary
+
+/** Full-screen cart: review quantities, clear, place order, see recent orders. */
+@Composable
+internal fun CartScreen(vm: SuppliesViewModel, onBack: () -> Unit) {
+    val state by vm.uiState.collectAsState()
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
+    val cart = state.cart
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to supplies", tint = WeColors.Ink)
+            }
+            Text("Cart (${state.cartCount})", color = WeColors.Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f))
+            if (!cart.isEmpty) {
+                TextButton(onClick = { confirmClear = true }) { Text("Clear", color = WeColors.RedFg) }
+            }
+        }
+
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (cart.isEmpty) {
+                item(key = "empty", contentType = "empty") {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Your cart is empty", color = WeColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        Spacer(Modifier.height(4.dp))
+                        Text("Add supplies from the Supplies tab.", color = WeColors.Muted, fontSize = 13.sp)
+                        Spacer(Modifier.height(12.dp))
+                        TextButton(onClick = onBack) { Text("Browse supplies", color = WeColors.Primary) }
+                    }
+                }
+            }
+            items(cart.items, key = { it.product.id }, contentType = { "cart-item" }) { item ->
+                CartRow(
+                    item = item,
+                    onIncrement = { vm.increment(item.product) },
+                    onDecrement = { vm.decrement(item.product) },
+                    onRemove = { vm.removeFromCart(item.product) },
+                )
+            }
+            if (state.orders.isNotEmpty()) {
+                item(key = "orders-title", contentType = "label") {
+                    Text(
+                        "Recent orders", color = WeColors.Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                        modifier = Modifier.padding(top = 14.dp)
+                    )
+                }
+                items(state.orders, key = { "order-${it.id}" }, contentType = { "order" }) { OrderRow(it) }
+            }
+        }
+
+        if (!cart.isEmpty) {
+            CheckoutBar(
+                totalQuantity = state.cartCount,
+                lines = cart.items.size,
+                busy = state.cartBusy,
+                onCheckout = vm::checkout,
+            )
+        }
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Clear cart?") },
+            text = { Text("All ${state.cartCount} item(s) will be removed.") },
+            confirmButton = {
+                TextButton(onClick = { vm.clearCart(); confirmClear = false }) { Text("Clear", color = WeColors.RedFg) }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun CartRow(item: CartItem, onIncrement: () -> Unit, onDecrement: () -> Unit, onRemove: () -> Unit) {
+    val p = item.product
+    WeCard {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                ProductThumb(48)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(p.name, color = WeColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp)
+                    Text("${p.id} • ${p.stock} in stock", color = WeColors.Muted, fontSize = 12.sp)
+                }
+                IconButton(onClick = onRemove, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Outlined.Delete, contentDescription = "Remove ${p.name}", tint = WeColors.Muted)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (item.quantity >= p.stock) {
+                    Text("Max stock reached", color = WeColors.RedFg, fontSize = 12.sp)
+                }
+                Spacer(Modifier.weight(1f))
+                QuantityStepper(quantity = item.quantity, max = p.stock, onDecrement = onDecrement, onIncrement = onIncrement)
+            }
+        }
+    }
+}
+
+@Composable
+private fun OrderRow(order: OrderSummary) {
+    Surface(color = Color.White, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Receipt, contentDescription = null, tint = WeColors.Navy)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(order.id, color = WeColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text("${order.totalQuantity} item(s)", color = WeColors.Muted, fontSize = 12.sp)
+            }
+            StatusChip(order.status, WeColors.GreenBg, WeColors.GreenFg)
+        }
+    }
+}
+
+@Composable
+private fun CheckoutBar(totalQuantity: Int, lines: Int, busy: Boolean, onCheckout: () -> Unit) {
+    Surface(color = Color.White, shadowElevation = 8.dp) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Row {
+                Text("Products", color = WeColors.Muted, modifier = Modifier.weight(1f))
+                Text("$lines", color = WeColors.Ink, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.height(4.dp))
+            Row {
+                Text("Total items", color = WeColors.Muted, modifier = Modifier.weight(1f))
+                Text("$totalQuantity", color = WeColors.Ink, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(color = WeColors.Border)
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = onCheckout,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = WeColors.Navy)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (busy) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                    else Text("Place Order", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                }
+            }
+        }
+    }
+}

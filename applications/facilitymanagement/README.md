@@ -1,13 +1,12 @@
 This is a Kotlin Multiplatform project targeting Android, iOS.
 
-* [/iosApp](./iosApp/iosApp) contains an iOS application. Even if you’re sharing your UI with Compose Multiplatform,
-  you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.
+* [/iosApp](./iosApp/iosApp) contains the iOS application entry point and SwiftUI host for the shared Compose UI.
 
 * [/sharedLogic](./sharedLogic/src) is for the code that will be shared between app targets in the project.
   The most important subfolder is [commonMain](./sharedLogic/src/commonMain/kotlin). If preferred, you
   can add code to the platform-specific folders here too.
 
-* [/sharedUI](./sharedUI/src) is for code that will be shared across your Compose Multiplatform applications.
+* [/sharedUI](./sharedUI/src) contains the Compose UI shared by the Android and iOS applications.
   It contains several subfolders:
   - [commonMain](./sharedUI/src/commonMain/kotlin) is for code that’s common for all targets.
   - Other folders are for Kotlin code that will be compiled for only the platform indicated in the folder name.
@@ -28,7 +27,7 @@ Use the run configurations provided by the run widget in your IDE's toolbar. You
 Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
 
 - Android tests: `./gradlew :sharedUI:testAndroidHostTest :sharedLogic:testAndroidHostTest`
-- iOS tests: `./gradlew :sharedLogic:iosSimulatorArm64Test`
+- iOS tests: `./gradlew :sharedLogic:iosSimulatorArm64Test :sharedUI:iosSimulatorArm64Test`
 
 ---
 
