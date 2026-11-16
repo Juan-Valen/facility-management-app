@@ -1,0 +1,119 @@
+package fi.metropolia.facilitymanagement.data
+
+/** Days since 1970-01-01 in the device's local time zone. */
+expect fun currentLocalEpochDay(): Long
+
+data class SimpleDate(val year: Int, val month: Int, val day: Int) {
+    val iso: String get() = "$year-${month.pad()}-${day.pad()}"
+    private fun Int.pad() = toString().padStart(2, '0')
+}
+
+/** Dependency-free date helpers (proleptic Gregorian, ISO weeks, Monday-first). */
+object Dates {
+    private val DAY_LABELS = listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
+    private val DAY_SHORT = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+    private val MONTH_SHORT = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+    private val MONTH_FULL = listOf(
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December",
+    )
+
+    fun fromEpochDay(epochDay: Long): SimpleDate {
+        val z = epochDay + 719468
+        val era = (if (z >= 0) z else z - 146096) / 146097
+        val doe = z - era * 146097
+        val yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+        val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+        val mp = (5 * doy + 2) / 153
+        val d = (doy - (153 * mp + 2) / 5 + 1).toInt()
+        val m = (if (mp < 10) mp + 3 else mp - 9).toInt()
+        val y = (yoe + era * 400 + if (m <= 2) 1 else 0).toInt()
+        return SimpleDate(y, m, d)
+    }
+
+    fun toEpochDay(date: SimpleDate): Long {
+        val y = (if (date.month <= 2) date.year - 1 else date.year).toLong()
+        val era = (if (y >= 0) y else y - 399) / 400
+        val yoe = y - era * 400
+        val mp = (date.month + 9) % 12
+        val doy = (153 * mp + 2) / 5 + date.day - 1
+        val doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        return era * 146097 + doe - 719468
+    }
+
+    fun parse(iso: String): SimpleDate {
+        val p = iso.split("-")
+        return SimpleDate(p[0].toInt(), p[1].toInt(), p[2].toInt())
+    }
+
+    fun epochOf(iso: String): Long = toEpochDay(parse(iso))
+
+    fun isoOf(epochDay: Long): String = fromEpochDay(epochDay).iso
+
+    fun addDays(iso: String, days: Int): String = isoOf(epochOf(iso) + days)
+
+    /** 1 = Monday … 7 = Sunday. */
+    fun isoDayOfWeek(epochDay: Long): Int = ((epochDay + 3).mod(7L) + 1).toInt()
+
+    fun mondayOf(epochDay: Long): Long = epochDay - (isoDayOfWeek(epochDay) - 1)
+
+    fun isoWeek(epochDay: Long): Int {
+        val thursday = mondayOf(epochDay) + 3
+        val jan1 = toEpochDay(SimpleDate(fromEpochDay(thursday).year, 1, 1))
+        return ((thursday - jan1) / 7 + 1).toInt()
+    }
+
+    fun weekOf(epochDay: Long): List<WeekDay> {
+        val monday = mondayOf(epochDay)
+        return (0..6).map { i ->
+            val d = fromEpochDay(monday + i)
+            WeekDay(DAY_LABELS[i], d.iso, d.day)
+        }
+    }
+
+    fun isLeapYear(year: Int): Boolean = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+
+    fun daysInMonth(year: Int, month: Int): Int = when (month) {
+        2 -> if (isLeapYear(year)) 29 else 28
+        4, 6, 9, 11 -> 30
+        else -> 31
+    }
+
+    /** First and last ISO date of the month containing [iso]. */
+    fun monthRange(iso: String): Pair<String, String> {
+        val d = parse(iso)
+        return SimpleDate(d.year, d.month, 1).iso to SimpleDate(d.year, d.month, daysInMonth(d.year, d.month)).iso
+    }
+
+    /** Shifts [iso] by [months], clamping the day (Jan 31 + 1 → Feb 28/29). */
+    fun addMonths(iso: String, months: Int): String {
+        val d = parse(iso)
+        val total = d.year * 12 + (d.month - 1) + months
+        val y = total.floorDiv(12)
+        val m = total.mod(12) + 1
+        return SimpleDate(y, m, minOf(d.day, daysInMonth(y, m))).iso
+    }
+
+    /** Monday-first month grid; `null` = padding cell. Always full weeks (35 or 42 cells). */
+    fun monthGrid(iso: String): List<MonthCell?> {
+        val d = parse(iso)
+        val first = toEpochDay(SimpleDate(d.year, d.month, 1))
+        val leading = isoDayOfWeek(first) - 1
+        val days = daysInMonth(d.year, d.month)
+        val cells = ArrayList<MonthCell?>(42)
+        repeat(leading) { cells += null }
+        for (day in 1..days) cells += MonthCell(SimpleDate(d.year, d.month, day).iso, day)
+        while (cells.size % 7 != 0) cells += null
+        return cells
+    }
+
+    fun monthLabel(iso: String): String = MONTH_SHORT[iso.substring(5, 7).toInt() - 1]
+
+    fun monthTitle(iso: String): String = "${MONTH_FULL[iso.substring(5, 7).toInt() - 1]} ${iso.substring(0, 4)}"
+
+    fun dayOfMonth(iso: String): Int = iso.substring(8, 10).toInt()
+
+    /** e.g. "Thu, Nov 19". */
+    fun shortLabel(iso: String): String =
+        "${DAY_SHORT[isoDayOfWeek(epochOf(iso)) - 1]}, ${monthLabel(iso)} ${dayOfMonth(iso)}"
+}

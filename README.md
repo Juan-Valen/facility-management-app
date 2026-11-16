@@ -1,35 +1,64 @@
-This is a Kotlin Multiplatform project targeting Android, iOS.
+# WeClean Facility Management
 
-* [/iosApp](./iosApp/iosApp) contains an iOS application. Even if you’re sharing your UI with Compose Multiplatform,
-  you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.
+WeClean is a Kotlin Multiplatform app for cleaning teams. It brings shift planning, supplies, work areas, and key tracking together in one place on Android and iOS.
 
-* [/sharedLogic](./sharedLogic/src) is for the code that will be shared between app targets in the project.
-  The most important subfolder is [commonMain](./sharedLogic/src/commonMain/kotlin). If preferred, you
-  can add code to the platform-specific folders here too.
+## Where the project is now
 
-* [/sharedUI](./sharedUI/src) is for code that will be shared across your Compose Multiplatform applications.
-  It contains several subfolders:
-  - [commonMain](./sharedUI/src/commonMain/kotlin) is for code that’s common for all targets.
-  - Other folders are for Kotlin code that will be compiled for only the platform indicated in the folder name.
-    For example, if you want to use Apple’s CoreCrypto for the iOS part of your Kotlin app,
-    the [iosMain](./sharedUI/src/iosMain/kotlin) folder would be the right place for such calls.
-    Similarly, if you want to edit the Desktop (JVM) specific part, the [jvmMain](./sharedUI/src/jvmMain/kotlin)
-    folder is the appropriate location.
+The first version of the shared frontend is complete. The app has screens for Shifts, Supplies, Cart, Areas, and Keys, and each screen currently uses local mock data. The Ktor client and repository layer are in place, but the app has not yet been connected to a running backend.
 
-### Running the apps
+A few things are still demos: barcode entry is manual, NFC checks are simulated, and there is no sign-in screen yet.
 
-Use the run configurations provided by the run widget in your IDE's toolbar. You can also use these commands and options:
+## What the team is working on
 
-- Android app: `./gradlew :androidApp:assembleDebug`
-- iOS app: open the [/iosApp](./iosApp) directory in Xcode and run it from there.
+- **Tanvir:** completed the initial shared frontend, ViewModels, mock data flow, Ktor client, and common tests.
+- **Quang Minh:** is taking the improvement pass. Review the app as a user, polish the screens and interactions, fix issues you find, and summarize what changed so the team can review it.
+- **Juan:** is responsible for the backend, database, and sign-in work. The endpoints and expected payloads are described in the [API contract](backlog/API_CONTRACT.md).
 
-### Running tests
+Once the backend is available, connect the app to it and verify the main flows on Android and iOS. Keep mock mode enabled until that works end to end. NFC, camera scanning, and detail screens can be picked up if they are part of the agreed delivery.
 
-Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
+## Try the app
 
-- Android tests: `./gradlew :sharedUI:testAndroidHostTest :sharedLogic:testAndroidHostTest`
-- iOS tests: `./gradlew :sharedLogic:iosSimulatorArm64Test`
+You’ll need Android Studio with Kotlin Multiplatform support. To run on iOS, you’ll also need macOS and Xcode.
 
----
+From the repository root:
 
-Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)…
+```bash
+cd applications/facilitymanagement
+./gradlew :androidApp:assembleDebug
+```
+
+You can also run the `androidApp` configuration from Android Studio. To launch iOS, open `applications/facilitymanagement/iosApp/iosApp.xcodeproj` in Xcode.
+
+The app uses mock data by default, so you can explore the screens without a backend.
+
+## Run the tests
+
+From `applications/facilitymanagement`:
+
+```bash
+./gradlew :sharedLogic:testAndroidHostTest :sharedUI:testAndroidHostTest
+```
+
+On macOS with Xcode, you can also run the iOS simulator tests:
+
+```bash
+./gradlew :sharedLogic:iosSimulatorArm64Test :sharedUI:iosSimulatorArm64Test
+```
+
+The tests cover date helpers, API requests, and ViewModel behavior.
+
+## How the app is organized
+
+```
+applications/facilitymanagement/
+├── androidApp/   Android entry point
+├── iosApp/       iOS app and SwiftUI host
+├── sharedUI/     Compose screens, ViewModels, and navigation
+└── sharedLogic/  Models, repositories, mock data, and Ktor API client
+```
+
+Android and iOS both use the shared Compose UI. The screens call ViewModels, which use `WeCleanRepository`. `ServiceLocator` chooses the in-memory `MockRepository` or the Ktor-backed `RemoteRepository`.
+
+To connect a backend, follow the setup notes and endpoint definitions in [the API contract](backlog/API_CONTRACT.md). The Android emulator uses `http://10.0.2.2:8080/api/`; the iOS simulator uses `http://localhost:8080/api/`. A physical device needs the development computer’s LAN address.
+
+The app currently allows cleartext HTTP for local development. Use HTTPS and remove the development-only allowances before a production release.

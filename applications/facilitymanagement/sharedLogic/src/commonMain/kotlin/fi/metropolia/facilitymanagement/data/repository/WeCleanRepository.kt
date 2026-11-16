@@ -1,0 +1,226 @@
+package fi.metropolia.facilitymanagement.data.repository
+
+import fi.metropolia.facilitymanagement.data.Area
+import fi.metropolia.facilitymanagement.data.AreaStats
+import fi.metropolia.facilitymanagement.data.Cart
+import fi.metropolia.facilitymanagement.data.CartItem
+import fi.metropolia.facilitymanagement.data.Dates
+import fi.metropolia.facilitymanagement.data.KeyItem
+import fi.metropolia.facilitymanagement.data.MockData
+import fi.metropolia.facilitymanagement.data.OrderSummary
+import fi.metropolia.facilitymanagement.data.Product
+import fi.metropolia.facilitymanagement.data.Shift
+import fi.metropolia.facilitymanagement.data.StockStatus
+import fi.metropolia.facilitymanagement.data.remote.AddToCartRequest
+import fi.metropolia.facilitymanagement.data.remote.ApiConfig
+import fi.metropolia.facilitymanagement.data.remote.AuditRequest
+import fi.metropolia.facilitymanagement.data.remote.AuditResponse
+import fi.metropolia.facilitymanagement.data.remote.KeyCheckoutRequest
+import fi.metropolia.facilitymanagement.data.remote.KeyVerifyRequest
+import fi.metropolia.facilitymanagement.data.remote.KeyVerifyResponse
+import fi.metropolia.facilitymanagement.data.remote.Session
+import fi.metropolia.facilitymanagement.data.remote.SetQuantityRequest
+import fi.metropolia.facilitymanagement.data.remote.WeCleanApi
+import kotlinx.coroutines.delay
+import kotlin.coroutines.cancellation.CancellationException
+
+/** Single data entry point for the UI. Swap implementations via [ServiceLocator]. */
+interface WeCleanRepository {
+    // Shifts
+    suspend fun getShifts(from: String, to: String): Result<List<Shift>>
+
+    // Products
+    suspend fun searchProducts(query: String = "", status: StockStatus? = null): Result<List<Product>>
+    suspend fun findProductByBarcode(barcode: String): Result<Product>
+
+    // Cart & orders
+    suspend fun getCart(): Result<Cart>
+    suspend fun addToCart(productId: String, quantity: Int = 1): Result<Cart>
+    suspend fun setCartQuantity(productId: String, quantity: Int): Result<Cart>
+    suspend fun removeFromCart(productId: String): Result<Cart>
+    suspend fun clearCart(): Result<Cart>
+    suspend fun checkout(): Result<OrderSummary>
+    suspend fun getOrders(): Result<List<OrderSummary>>
+
+    // Areas
+    suspend fun getAreas(): Result<List<Area>>
+    suspend fun getAreaStats(): Result<AreaStats>
+    suspend fun logAudit(areaId: String, note: String? = null): Result<AuditResponse>
+    suspend fun verifyKeyRing(keyRingId: String, nfcTag: String?): Result<KeyVerifyResponse>
+
+    // Keys
+    suspend fun getKeys(): Result<List<KeyItem>>
+    suspend fun checkoutKey(keyId: String): Result<KeyItem>
+    suspend fun returnKey(keyId: String): Result<KeyItem>
+}
+
+/** Search rule shared by the mock and the backend (`?query=` on id, name, description, barcode). */
+fun Product.matches(query: String, status: StockStatus?): Boolean {
+    val q = query.trim()
+    val textOk = q.isEmpty() || listOf(id, name, description, barcode).any { it.contains(q, ignoreCase = true) }
+    return textOk && (status == null || this.status == status)
+}
+
+/** Talks to the real backend through [WeCleanApi]. */
+class RemoteRepository(private val api: WeCleanApi = WeCleanApi()) : WeCleanRepository {
+    override suspend fun getShifts(from: String, to: String) = call { api.getShifts(from, to) }
+
+    override suspend fun searchProducts(query: String, status: StockStatus?) = call { api.getProducts(query, status) }
+    override suspend fun findProductByBarcode(barcode: String) = call { api.getProductByBarcode(barcode.trim()) }
+
+    override suspend fun getCart() = call { api.getCart() }
+    override suspend fun addToCart(productId: String, quantity: Int) =
+        call { api.addToCart(AddToCartRequest(productId, quantity)) }
+    override suspend fun setCartQuantity(productId: String, quantity: Int) =
+        call { api.setCartQuantity(productId, SetQuantityRequest(quantity)) }
+    override suspend fun removeFromCart(productId: String) = call { api.removeFromCart(productId) }
+    override suspend fun clearCart() = call { api.clearCart() }
+    override suspend fun checkout() = call { api.checkout() }
+    override suspend fun getOrders() = call { api.getOrders() }
+
+    override suspend fun getAreas() = call { api.getAreas() }
+    override suspend fun getAreaStats() = call { api.getAreaStats() }
+    override suspend fun logAudit(areaId: String, note: String?) = call { api.logAudit(areaId, AuditRequest(note)) }
+    override suspend fun verifyKeyRing(keyRingId: String, nfcTag: String?) =
+        call { api.verifyKeyRing(keyRingId, KeyVerifyRequest(nfcTag)) }
+
+    override suspend fun getKeys() = call { api.getKeys() }
+    override suspend fun checkoutKey(keyId: String) =
+        call { api.checkoutKey(keyId, KeyCheckoutRequest(Session.user?.id ?: error("Not logged in"))) }
+    override suspend fun returnKey(keyId: String) = call { api.returnKey(keyId) }
+
+    private inline fun <T> call(block: () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+}
+
+/**
+ * Stateful in-memory backend used until the real one is ready. Mirrors the
+ * server rules in API_CONTRACT.md (stock limits, checkout reduces stock, …).
+ * [latencyMs] simulates network delay.
+ */
+class MockRepository(private val latencyMs: Long = 0) : WeCleanRepository {
+    private val stock = MockData.products.associate { it.id to it.stock }.toMutableMap()
+    private val cart = linkedMapOf<String, Int>()
+    private val orders = mutableListOf<OrderSummary>()
+    private val keys = MockData.keys.associateBy { it.id }.toMutableMap()
+    private var orderCounter = 1000
+    private var auditCounter = 0
+    private var timeCounter = 0
+
+    private suspend fun <T> ok(value: T): Result<T> {
+        if (latencyMs > 0) delay(latencyMs)
+        return Result.success(value)
+    }
+
+    private suspend fun <T> fail(message: String): Result<T> {
+        if (latencyMs > 0) delay(latencyMs)
+        return Result.failure(IllegalStateException(message))
+    }
+
+    private fun product(id: String): Product? =
+        MockData.products.firstOrNull { it.id == id }?.let { it.copy(stock = stock[it.id] ?: it.stock) }
+
+    private fun cartSnapshot() = Cart(cart.mapNotNull { (id, qty) -> product(id)?.let { CartItem(it, qty) } })
+
+    private fun now() = "2026-01-01T10:${(timeCounter++ % 60).toString().padStart(2, '0')}:00Z"
+
+    // Shifts: the demo week repeats for every week in the requested range.
+    override suspend fun getShifts(from: String, to: String): Result<List<Shift>> {
+        val result = mutableListOf<Shift>()
+        var monday = Dates.isoOf(Dates.mondayOf(Dates.epochOf(from)))
+        while (monday <= to) {
+            result += MockData.shiftsForWeek(monday).map { it.copy(id = "${it.id}-${it.date}") }
+            monday = Dates.addDays(monday, 7)
+        }
+        return ok(result.filter { it.date in from..to })
+    }
+
+    // Products
+    override suspend fun searchProducts(query: String, status: StockStatus?) =
+        ok(MockData.products.mapNotNull { product(it.id) }.filter { it.matches(query, status) })
+
+    override suspend fun findProductByBarcode(barcode: String): Result<Product> {
+        val code = barcode.trim()
+        val p = MockData.products.firstOrNull { it.barcode == code || it.id.equals(code, ignoreCase = true) }
+            ?: return fail("404 No product for $code")
+        return ok(product(p.id)!!)
+    }
+
+    // Cart
+    override suspend fun getCart() = ok(cartSnapshot())
+
+    override suspend fun addToCart(productId: String, quantity: Int): Result<Cart> =
+        setCartQuantity(productId, (cart[productId] ?: 0) + quantity)
+
+    override suspend fun setCartQuantity(productId: String, quantity: Int): Result<Cart> {
+        val p = product(productId) ?: return fail("404 Unknown product")
+        if (quantity > p.stock) return fail("409 Only ${p.stock} in stock")
+        if (quantity <= 0) cart.remove(productId) else cart[productId] = quantity
+        return ok(cartSnapshot())
+    }
+
+    override suspend fun removeFromCart(productId: String): Result<Cart> {
+        cart.remove(productId)
+        return ok(cartSnapshot())
+    }
+
+    override suspend fun clearCart(): Result<Cart> {
+        cart.clear()
+        return ok(cartSnapshot())
+    }
+
+    override suspend fun checkout(): Result<OrderSummary> {
+        if (cart.isEmpty()) return fail("400 Cart is empty")
+        if (cart.any { (id, qty) -> qty > (stock[id] ?: 0) }) return fail("409 Not enough stock")
+        cart.forEach { (id, qty) -> stock[id] = (stock[id] ?: 0) - qty }
+        val order = OrderSummary("ORD-${++orderCounter}", "PLACED", now(), cart.values.sum())
+        orders.add(0, order)
+        cart.clear()
+        return ok(order)
+    }
+
+    override suspend fun getOrders() = ok(orders.toList())
+
+    // Areas
+    override suspend fun getAreas() = ok(MockData.areas)
+    override suspend fun getAreaStats() = ok(MockData.areaStats)
+    override suspend fun logAudit(areaId: String, note: String?) =
+        ok(AuditResponse("AUD-${++auditCounter}", areaId, now()))
+
+    /** Verified only when the key ring is present and the tag matches. */
+    override suspend fun verifyKeyRing(keyRingId: String, nfcTag: String?): Result<KeyVerifyResponse> {
+        val ring = MockData.areas.flatMap { it.keyRings }.firstOrNull { it.id == keyRingId }
+            ?: return fail("404 Unknown key ring")
+        val verified = ring.present && (ring.nfcTag == null || ring.nfcTag == nfcTag)
+        return ok(KeyVerifyResponse(keyRingId, verified))
+    }
+
+    // Keys
+    override suspend fun getKeys() = ok(keys.values.toList())
+
+    override suspend fun checkoutKey(keyId: String): Result<KeyItem> {
+        val key = keys[keyId] ?: return fail("404 Unknown key")
+        if (key.checkedOutBy != null) return fail("409 Already checked out by ${key.checkedOutBy}")
+        val updated = key.copy(checkedOutBy = Session.user?.name ?: "You")
+        keys[keyId] = updated
+        return ok(updated)
+    }
+
+    override suspend fun returnKey(keyId: String): Result<KeyItem> {
+        val key = keys[keyId] ?: return fail("404 Unknown key")
+        val updated = key.copy(checkedOutBy = null)
+        keys[keyId] = updated
+        return ok(updated)
+    }
+}
+
+object ServiceLocator {
+    val repository: WeCleanRepository by lazy {
+        if (ApiConfig.useMockData) MockRepository(latencyMs = 400) else RemoteRepository()
+    }
+}
