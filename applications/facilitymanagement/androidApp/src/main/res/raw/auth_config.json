@@ -1,0 +1,7 @@
+{
+  "client_id": "44ad9fe1-3799-4927-ad19-1ec1827650dc",
+  "authorities": [{"type": "CIAM", "authority_url": "https://sivus.ciamlogin.com/sivus.onmicrosoft.com/"}],
+  "challenge_types": ["oob", "password"],
+  "capabilities": ["mfa_required", "registration_required"],
+  "logging": {"pii_enabled": false, "log_level": "INFO", "logcat_enabled": true}
+}

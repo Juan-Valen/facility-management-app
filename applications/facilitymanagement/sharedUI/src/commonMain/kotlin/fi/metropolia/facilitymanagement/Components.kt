@@ -56,7 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-internal fun WeCleanHeader(showCart: Boolean, cartCount: Int, onRefresh: () -> Unit, onCart: () -> Unit) {
+internal fun WeCleanHeader(showCart: Boolean, cartCount: Int, onRefresh: () -> Unit, onCart: () -> Unit, onSignOut: (() -> Unit)? = null) {
     Surface(color = Color.White, shadowElevation = 1.dp) {
         Row(
             Modifier.fillMaxWidth().height(62.dp).padding(start = 16.dp, end = 12.dp),
@@ -82,7 +82,8 @@ internal fun WeCleanHeader(showCart: Boolean, cartCount: Int, onRefresh: () -> U
                 }
             }
             Spacer(Modifier.width(4.dp))
-            Text(
+            if (onSignOut != null) androidx.compose.material3.TextButton(onClick = onSignOut) { Text("Sign out") }
+            else Text(
                 "WC", color = WeColors.Navy, fontWeight = FontWeight.Bold, fontSize = 13.sp,
                 modifier = Modifier.clip(CircleShape).background(Color(0xFFE8EEF0))
                     .padding(horizontal = 11.dp, vertical = 9.dp)
@@ -263,3 +264,4 @@ internal fun EmptyState(text: String) {
 
 internal val ScreenPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 22.dp)
 internal val ScreenSpacing = Arrangement.spacedBy(14.dp)
+
