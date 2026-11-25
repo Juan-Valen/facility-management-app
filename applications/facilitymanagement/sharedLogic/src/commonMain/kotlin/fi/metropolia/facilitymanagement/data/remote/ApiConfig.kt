@@ -12,6 +12,9 @@ object ApiConfig {
     /** true = in-app mock data, false = real backend. Flip when the backend is up. */
     var useMockData: Boolean = true
 
+    // Delegated scope exposed by the WeClean backend in Entra. Required in remote mode.
+    var apiScope: String = ""
+
     const val TIMEOUT_MS: Long = 15_000
 }
 

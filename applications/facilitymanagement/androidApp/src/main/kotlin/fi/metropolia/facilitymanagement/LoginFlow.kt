@@ -1,5 +1,9 @@
 package fi.metropolia.facilitymanagement
 
+import com.microsoft.identity.nativeauth.statemachine.states.AccountState
+import fi.metropolia.facilitymanagement.data.remote.ApiConfig
+import fi.metropolia.facilitymanagement.data.remote.Session
+import fi.metropolia.facilitymanagement.data.remote.UserDto
 import android.util.Patterns
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
@@ -54,6 +58,18 @@ internal fun LoginFlow(content: @Composable (() -> Unit) -> Unit) {
 
     var initAttempt by remember { mutableIntStateOf(0) }
     var initFailed by remember { mutableStateOf(false) }
+    fun openSession(state: AccountState) {
+        val identity = state.getAccount()
+        Session.authenticate(UserDto(identity.id, identity.username.orEmpty(), "")) {
+            val scope = ApiConfig.apiScope
+            check(scope.isNotBlank()) { "Configure the delegated WeClean API scope" }
+            val token = state.getAccessToken(NativeAuthGetAccessTokenParameters().apply { scopes = listOf(scope) })
+            check(token is GetAccessTokenResult.Complete) { "Unable to acquire a WeClean API token" }
+            token.resultValue.accessToken
+        }
+        authenticated = true
+    }
+
     LaunchedEffect(initAttempt) {
         initFailed = false
         try {
@@ -63,7 +79,7 @@ internal fun LoginFlow(content: @Composable (() -> Unit) -> Unit) {
             // Restore a session only after MSAL returns a usable token for the cached account.
             when (val cached = auth.getCurrentAccount()) {
                 is GetAccountResult.AccountFound -> {
-                    if (cached.resultValue.getAccessToken() is GetAccessTokenResult.Complete) authenticated = true
+                    if (cached.resultValue.getAccessToken(NativeAuthGetAccessTokenParameters()) is GetAccessTokenResult.Complete) openSession(cached.resultValue)
                     else initFailed = true
                 }
                 GetAccountResult.NoAccountFound -> Unit
@@ -102,7 +118,7 @@ internal fun LoginFlow(content: @Composable (() -> Unit) -> Unit) {
                 code = ""
                 challenge = null
                 error = ""
-                authenticated = true
+                openSession(result.resultValue)
             }
             is SignInResult.CodeRequired -> {
                 challenge = { result.nextState.submitCode(it) }
@@ -161,7 +177,9 @@ internal fun LoginFlow(content: @Composable (() -> Unit) -> Unit) {
                 navigate(Page.Code)
             }
             is SignUpResult.PasswordRequired -> handle(result.nextState.submitPassword(password.toCharArray()))
-            is SignUpResult.Complete -> handle(result.nextState.signIn(NativeAuthSignInContinuationParameters()))
+            is SignUpResult.Complete -> handle(result.nextState.signIn(NativeAuthSignInContinuationParameters().apply {
+                if (ApiConfig.apiScope.isNotBlank()) scopes = listOf(ApiConfig.apiScope)
+            }))
             is ResetPasswordStartResult.CodeRequired -> {
                 challenge = { result.nextState.submitCode(it) }
                 code = ""
@@ -199,7 +217,10 @@ internal fun LoginFlow(content: @Composable (() -> Unit) -> Unit) {
                 val auth = client ?: return@launch
                 if (page in listOf(Page.Login, Page.Reset, Page.Profile)) origin = page
                 val result = when (page) {
-                    Page.Login -> auth.signIn(NativeAuthSignInParameters(email.trim()).also { it.password = password.toCharArray() })
+                    Page.Login -> auth.signIn(NativeAuthSignInParameters(email.trim()).also {
+                        it.password = password.toCharArray()
+                        if (ApiConfig.apiScope.isNotBlank()) it.scopes = listOf(ApiConfig.apiScope)
+                    })
                     Page.Profile -> auth.signUp(NativeAuthSignUpParameters(email.trim()).also {
                         it.password = password.toCharArray()
                         it.attributes = UserAttributes.Builder().givenName(profile[0].trim()).surname(profile[1].trim())
@@ -235,6 +256,7 @@ internal fun LoginFlow(content: @Composable (() -> Unit) -> Unit) {
                             password = ""
                             code = ""
                             navigate(Page.Login)
+                            Session.clear()
                             authenticated = false
                         } else error = "Sign out failed. Please try again."
                     } catch (e: CancellationException) { throw e }
@@ -329,12 +351,3 @@ private fun AuthField(label: String, value: String, change: (String) -> Unit, ty
         visualTransformation = if (type == KeyboardType.Password) PasswordVisualTransformation() else VisualTransformation.None)
     Spacer(Modifier.height(10.dp))
 }
-
-
-
-
-
-
-
-
-

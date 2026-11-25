@@ -19,6 +19,10 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
+import fi.metropolia.facilitymanagement.data.remote.Session
+import fi.metropolia.facilitymanagement.data.remote.UserDto
+import kotlin.test.AfterTest
+import kotlin.test.assertFailsWith
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -30,7 +34,32 @@ class WeCleanApiTest {
 
     @BeforeTest
     fun setUp() {
-        ApiConfig.baseUrl = "http://test/api/"
+        ApiConfig.baseUrl = "https://test/api/"
+        Session.authenticate(UserDto("test", "Test", "")) { "test-token" }
+    }
+
+    @AfterTest
+    fun clearSession() {
+        Session.clear()
+        ApiConfig.baseUrl = fi.metropolia.facilitymanagement.data.remote.defaultBaseUrl()
+    }
+
+    @Test
+    fun remoteRequestsUseCurrentTokenAndStopAfterLogout() = runTest {
+        var value = "first"
+        Session.authenticate(UserDto("test", "Test", "")) { value }
+        var calls = 0
+        val client = api { request ->
+            calls++
+            assertEquals("Bearer $value", request.headers[HttpHeaders.Authorization])
+            ok("[]")
+        }
+        client.getShifts("a", "b")
+        value = "second"
+        client.getShifts("a", "b")
+        Session.clear()
+        assertFailsWith<IllegalStateException> { client.getShifts("a", "b") }
+        assertEquals(2, calls)
     }
 
     private fun api(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) =

@@ -12,12 +12,15 @@ import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.plugins.api.createClientPlugin
+import io.ktor.http.Url
+import io.ktor.http.URLProtocol
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
-import io.ktor.client.request.header
+
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.put
@@ -28,14 +31,39 @@ import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 
-/** Logged-in session. Set by [WeCleanApi.login]; the token is sent on every request. */
+/** Native clients use MSAL to acquire a backend token; the legacy login endpoint returns one directly. */
 object Session {
+    internal var accessToken: (suspend () -> String)? = null
     var token: String? = null
     var user: UserDto? = null
 
+    fun authenticate(identity: UserDto, provider: suspend () -> String) {
+        clear()
+        user = identity
+        accessToken = provider
+    }
+
     fun clear() {
+        accessToken = null
         token = null
         user = null
+    }
+}
+
+private val ApiAuthorization = createClientPlugin("WeCleanAuthorization") {
+    onRequest { request, _ ->
+        val base = Url(ApiConfig.baseUrl)
+        val target = request.url.build()
+        require(target.protocol == base.protocol && target.host == base.host && target.port == base.port &&
+            target.encodedPath.startsWith(base.encodedPath)) { "Unexpected API destination" }
+        if (target.encodedPath != base.encodedPath + Endpoints.LOGIN) {
+            require(target.protocol == URLProtocol.HTTPS) { "Authenticated API requests require HTTPS" }
+            val provider = Session.accessToken
+            val bearer = provider?.invoke() ?: Session.token
+            check(provider === Session.accessToken) { "The signed-in account changed" }
+            check(!bearer.isNullOrBlank()) { "Sign in to access the WeClean API" }
+            request.headers.append(HttpHeaders.Authorization, "Bearer $bearer")
+        }
     }
 }
 
@@ -51,6 +79,8 @@ val ApiJson = Json {
  */
 fun createHttpClient(engine: HttpClientEngine? = null): HttpClient {
     val config: HttpClientConfig<*>.() -> Unit = {
+        followRedirects = false
+        install(ApiAuthorization)
         expectSuccess = true // non-2xx → ClientRequestException / ServerResponseException
         install(ContentNegotiation) { json(ApiJson) }
         install(HttpTimeout) {
@@ -60,7 +90,6 @@ fun createHttpClient(engine: HttpClientEngine? = null): HttpClient {
         defaultRequest {
             url(ApiConfig.baseUrl)
             contentType(ContentType.Application.Json)
-            Session.token?.let { header(HttpHeaders.Authorization, "Bearer $it") }
         }
     }
     return if (engine != null) HttpClient(engine, config) else HttpClient(config)
@@ -72,6 +101,7 @@ class WeCleanApi(private val client: HttpClient = createHttpClient()) {
     // Auth
     suspend fun login(request: LoginRequest): LoginResponse =
         client.post(Endpoints.LOGIN) { setBody(request) }.body<LoginResponse>().also {
+            Session.clear()
             Session.token = it.token
             Session.user = it.user
         }
