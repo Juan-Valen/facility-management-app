@@ -6,6 +6,11 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+        A20000000000000000000003 = {isa = PBXBuildFile; productRef = A20000000000000000000002; };
+/* End PBXBuildFile section */
+        A20000000000000000000001 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/AzureAD/microsoft-authentication-library-for-objc"; requirement = {kind = upToNextMajorVersion; minimumVersion = 2.0.0; }; };
+        A20000000000000000000002 = {isa = XCSwiftPackageProductDependency; package = A20000000000000000000001; productName = MSAL; };
 /* Begin PBXFileReference section */
 		7F9661626A6E65C9B73E5B48 /* FacilityManagement.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FacilityManagement.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -40,7 +45,7 @@
 		68790E37DBDEC143C7592AFA /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
-			files = (
+			files = (A20000000000000000000003,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -84,7 +89,7 @@
 				205C7BF059E2CB4F504B6008 /* iosApp */,
 			);
 			name = iosApp;
-			packageProductDependencies = (
+			packageProductDependencies = (A20000000000000000000002,
 			);
 			productName = iosApp;
 			productReference = 7F9661626A6E65C9B73E5B48 /* FacilityManagement.app */;
@@ -112,7 +117,8 @@
 				en,
 				Base,
 			);
-			mainGroup = 6E7267558CED80633163C368;
+			packageReferences = (A20000000000000000000001,);
+            mainGroup = 6E7267558CED80633163C368;
 			minimizedProjectReferenceProxies = 1;
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 8DDCE09575ECF003F26F932D /* Products */;
@@ -296,7 +302,8 @@
 				ARCHS = arm64;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_ENTITLEMENTS = iosApp/WeClean.entitlements;
+                CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_ASSET_PATHS = "\"iosApp/Preview Content\"";
 				DEVELOPMENT_TEAM = "${TEAM_ID}";
@@ -324,7 +331,8 @@
 				ARCHS = arm64;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_ENTITLEMENTS = iosApp/WeClean.entitlements;
+                CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_ASSET_PATHS = "\"iosApp/Preview Content\"";
 				DEVELOPMENT_TEAM = "${TEAM_ID}";

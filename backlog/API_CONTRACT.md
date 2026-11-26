@@ -18,6 +18,12 @@ Client code: `applications/facilitymanagement/sharedLogic/src/commonMain/kotlin/
 
 The base URL **must end with `/`**. Endpoint paths are relative (no leading `/`).
 
+### Mobile authentication
+
+For remote data, configure the HTTPS base URL and set `ApiConfig.apiScope` to the WeClean API delegated scope granted to the mobile app in Entra. The backend must validate the token signature, issuer, API audience and delegated permission.
+
+Register the iOS bundle identifier and `msauth.<bundle-id>://auth` redirect URI in Sivus. Test sign-in, session restoration, sign-out and a protected API call with Xcode on a simulator or device.
+
 ### Client file map
 
 | File | Role |

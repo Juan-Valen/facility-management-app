@@ -44,7 +44,7 @@ private val MainTab.icon: ImageVector
     }
 
 @Composable
-fun App() {
+fun App(onSignOut: (() -> Unit)? = null) {
     // Activity/VC-scoped ViewModels: state survives tab switches and rotation.
     val mainVm: MainViewModel = viewModel { MainViewModel() }
     val shiftsVm: ShiftsViewModel = viewModel { ShiftsViewModel() }
@@ -93,6 +93,7 @@ fun App() {
                         }
                     },
                     onCart = mainVm::openCart,
+                    onSignOut = onSignOut,
                 )
             },
             bottomBar = {
@@ -131,3 +132,4 @@ fun App() {
         }
     }
 }
+

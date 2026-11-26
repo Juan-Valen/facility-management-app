@@ -12,6 +12,8 @@ kotlin {
 }
 dependencies {
     implementation(project(":sharedUI"))
+    implementation(libs.compose.material3)
+    implementation("com.microsoft.identity.client:msal:6.2.0")
 
     implementation(libs.androidx.activity.compose)
 
