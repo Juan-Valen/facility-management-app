@@ -283,5 +283,5 @@ internal fun ProductThumb(size: Int = 56) {
 internal fun StockChip(product: Product) = when (product.status) {
     StockStatus.InStock -> StatusChip("In Stock (${product.stock})", WeColors.BlueBg, WeColors.BlueFg, Icons.Filled.CheckCircle)
     StockStatus.LowStock -> StatusChip("Low Stock (${product.stock})", WeColors.RedBg, WeColors.RedFg, Icons.Filled.PriorityHigh)
-    StockStatus.OutOfStock -> StatusChip("Out of Stock", Color(0xFFEDEFF1), WeColors.Muted)
+    StockStatus.OutOfStock -> StatusChip("Out of Stock", WeColors.NeutralChip, WeColors.Muted)
 }

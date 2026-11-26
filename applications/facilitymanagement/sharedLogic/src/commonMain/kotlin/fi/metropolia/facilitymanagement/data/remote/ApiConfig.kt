@@ -52,5 +52,12 @@ object Endpoints {
     fun keyCheckout(keyId: String) = "keys/${keyId.path()}/checkout"      // POST
     fun keyReturn(keyId: String) = "keys/${keyId.path()}/return"          // POST
 
+    // Chat
+    const val CHAT_ME = "chat/me"                                         // GET
+    const val CHAT_CONTACTS = "chat/contacts"                             // GET
+    const val CHAT_CONVERSATIONS = "chat/conversations"                   // GET, POST
+    fun chatMessages(conversationId: String) = "chat/conversations/${conversationId.path()}/messages" // GET ?after=, POST
+    fun chatRead(conversationId: String) = "chat/conversations/${conversationId.path()}/read"         // POST
+
     private fun String.path(): String = encodeURLPathPart()
 }

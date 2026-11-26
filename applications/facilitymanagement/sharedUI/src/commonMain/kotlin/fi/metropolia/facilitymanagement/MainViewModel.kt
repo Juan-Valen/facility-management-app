@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 enum class MainTab(val title: String) {
-    Areas("Areas"), Supplies("Supplies"), Keys("Keys"), Shifts("Shifts")
+    Areas("Areas"), Supplies("Supplies"), Keys("Keys"), Shifts("Shifts"), Chats("Chats")
 }
 
 @Immutable

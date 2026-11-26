@@ -26,14 +26,21 @@ data class SuppliesUiState(
     /** Server search result for [query] + [stockFilter]. */
     val products: List<Product> = emptyList(),
     val isLoading: Boolean = false,
-    /** Barcode scan result shown alone at the top of the list. */
-    val scannedProduct: Product? = null,
-    val detailsProduct: Product? = null,
+    /** Barcode of the last scan; the list shows only that product while set. */
+    val scannedBarcode: String? = null,
+    /** Product whose details dialog is open (id only — data is read from [products]/[cart]). */
+    val detailsProductId: String? = null,
     val cart: Cart = Cart(),
     val cartBusy: Boolean = false,
     val orders: List<OrderSummary> = emptyList(),
 ) {
-    val visibleProducts: List<Product> get() = scannedProduct?.let { listOf(it) } ?: products
+    // Derived, never stored: always reflects the latest stock after refresh/checkout.
+    val scannedProduct: Product? get() = scannedBarcode?.let { b -> products.firstOrNull { it.barcode == b } }
+    val detailsProduct: Product?
+        get() = detailsProductId?.let { id ->
+            products.firstOrNull { it.id == id } ?: cart.items.firstOrNull { it.product.id == id }?.product
+        }
+    val visibleProducts: List<Product> get() = if (scannedBarcode != null) listOfNotNull(scannedProduct) else products
     val cartCount: Int get() = cart.totalQuantity
     fun inCart(productId: String): Int = cart.quantityOf(productId)
 }
@@ -60,12 +67,12 @@ class SuppliesViewModel(
 
     // Search
     fun onQueryChange(query: String) {
-        _uiState.update { it.copy(query = query, scannedProduct = null) }
+        _uiState.update { it.copy(query = query, scannedBarcode = null) }
         search(debounce = true)
     }
 
     fun setStockFilter(status: StockStatus?) {
-        _uiState.update { it.copy(stockFilter = status, scannedProduct = null) }
+        _uiState.update { it.copy(stockFilter = status, scannedBarcode = null) }
         search(debounce = false)
     }
 
@@ -82,10 +89,14 @@ class SuppliesViewModel(
             if (debounce && searchDebounceMs > 0) delay(searchDebounceMs)
             val s = _uiState.value
             _uiState.update { it.copy(isLoading = true) }
-            repository.searchProducts(s.query, s.stockFilter)
-                .onSuccess { list -> _uiState.update { it.copy(products = list) } }
-                .onFailure { messages.show("Couldn't load supplies") }
-            _uiState.update { it.copy(isLoading = false) }
+            try {
+                repository.searchProducts(s.query, s.stockFilter)
+                    .onSuccess { list -> _uiState.update { it.copy(products = list) } }
+                    .onFailure { messages.show("Couldn't load supplies") }
+            } finally {
+                // Also runs when a newer search cancels this one, so the loading bar never sticks.
+                _uiState.update { it.copy(isLoading = false) }
+            }
         }
     }
 
@@ -96,17 +107,24 @@ class SuppliesViewModel(
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
             repository.findProductByBarcode(trimmed)
-                .onSuccess { p -> _uiState.update { it.copy(scannedProduct = p) } }
+                .onSuccess { p ->
+                    // Show the fresh product now, then reload the full list so later stock changes apply.
+                    _uiState.update { s ->
+                        val others = s.products.filterNot { it.id == p.id }
+                        s.copy(scannedBarcode = p.barcode, query = "", stockFilter = null, products = others + p)
+                    }
+                    search(debounce = false)
+                }
                 .onFailure {
-                    _uiState.update { it.copy(scannedProduct = null) }
+                    _uiState.update { it.copy(scannedBarcode = null) }
                     messages.show("No product found for $trimmed")
                 }
         }
     }
 
-    fun clearScan() = _uiState.update { it.copy(scannedProduct = null) }
+    fun clearScan() = _uiState.update { it.copy(scannedBarcode = null) }
 
-    fun showDetails(product: Product?) = _uiState.update { it.copy(detailsProduct = product) }
+    fun showDetails(product: Product?) = _uiState.update { it.copy(detailsProductId = product?.id) }
 
     // Cart
     fun addToCart(product: Product) {
@@ -135,19 +153,25 @@ class SuppliesViewModel(
 
     fun checkout() {
         if (_uiState.value.cart.isEmpty || _uiState.value.cartBusy) return
+        _uiState.update { it.copy(cartBusy = true) }
         viewModelScope.launch {
-            _uiState.update { it.copy(cartBusy = true) }
-            repository.checkout()
-                .onSuccess { order ->
-                    _uiState.update { it.copy(cart = Cart(), orders = listOf(order) + it.orders) }
-                    messages.show("Order ${order.id} placed (${order.totalQuantity} items)")
-                    search(debounce = false) // stock changed
+            // Same lock as cart edits: checkout runs only after every pending +/− has reached the server.
+            cartMutex.withLock {
+                try {
+                    repository.checkout()
+                        .onSuccess { order ->
+                            _uiState.update { it.copy(cart = Cart(), orders = listOf(order) + it.orders) }
+                            messages.show("Order ${order.id} placed (${order.totalQuantity} items)")
+                            search(debounce = false) // stock changed
+                        }
+                        .onFailure {
+                            messages.show("Checkout failed: ${it.message ?: "try again"}")
+                            loadCart()
+                        }
+                } finally {
+                    _uiState.update { it.copy(cartBusy = false) }
                 }
-                .onFailure {
-                    messages.show("Checkout failed: ${it.message ?: "try again"}")
-                    loadCart()
-                }
-            _uiState.update { it.copy(cartBusy = false) }
+            }
         }
     }
 

@@ -42,6 +42,16 @@ class AreasKeysViewModelTest {
     }
 
     @Test
+    fun verifyingAndAuditingUseSeparateBusySets() {
+        val vm = AreasViewModel(repo, bus)
+        vm.verifyKeyRing("k1")
+        vm.logAudit("a1")
+        assertTrue(vm.uiState.value.verifyingRingIds.isEmpty())
+        assertTrue(vm.uiState.value.auditingAreaIds.isEmpty())
+        assertEquals(setOf("a1"), vm.uiState.value.auditedAreaIds)
+    }
+
+    @Test
     fun auditOnlyOnce() {
         val vm = AreasViewModel(repo, bus)
         vm.logAudit("a1")

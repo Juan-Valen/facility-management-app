@@ -1,0 +1,74 @@
+package fi.metropolia.facilitymanagement.data.remote.retrofit
+
+import fi.metropolia.facilitymanagement.data.remote.ApiConfig
+import fi.metropolia.facilitymanagement.data.remote.ApiJson
+import fi.metropolia.facilitymanagement.data.remote.Endpoints
+import fi.metropolia.facilitymanagement.data.remote.Session
+import kotlinx.coroutines.runBlocking
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Response
+import retrofit2.Retrofit
+import retrofit2.converter.kotlinx.serialization.asConverterFactory
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/** Auth/transport failure. Must be an IOException so OkHttp reports it instead of crashing its thread. */
+class ApiAuthException(message: String) : IOException(message)
+
+/**
+ * Same rules as the Ktor `ApiAuthorization` plugin (iOS):
+ * only the configured API host, HTTPS for authenticated calls, bearer token from the MSAL session.
+ */
+internal class AuthInterceptor : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        val base = ApiConfig.baseUrl.toHttpUrl()
+        val url = request.url
+        if (url.scheme != base.scheme || url.host != base.host || url.port != base.port ||
+            !url.encodedPath.startsWith(base.encodedPath)
+        ) throw ApiAuthException("Unexpected API destination")
+
+        if (url.encodedPath == base.encodedPath + Endpoints.LOGIN) return chain.proceed(request)
+
+        if (!url.isHttps) throw ApiAuthException("Authenticated API requests require HTTPS")
+        val provider = Session.accessToken
+        // OkHttp runs interceptors on its own worker thread, so blocking for the MSAL token is safe here.
+        val bearer = try {
+            if (provider != null) runBlocking { provider() } else Session.token
+        } catch (e: IOException) {
+            throw e
+        } catch (e: Exception) {
+            throw ApiAuthException(e.message ?: "Unable to acquire an access token")
+        }
+        if (provider !== Session.accessToken) throw ApiAuthException("The signed-in account changed")
+        if (bearer.isNullOrBlank()) throw ApiAuthException("Sign in to access the WeClean API")
+
+        return chain.proceed(request.newBuilder().header("Authorization", "Bearer $bearer").build())
+    }
+}
+
+object RetrofitClient {
+
+    fun okHttpClient(vararg extraInterceptors: Interceptor): OkHttpClient =
+        OkHttpClient.Builder()
+            .addInterceptor(AuthInterceptor())
+            .apply { extraInterceptors.forEach { addInterceptor(it) } }
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .connectTimeout(ApiConfig.TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            .readTimeout(ApiConfig.TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            .callTimeout(ApiConfig.TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            .build()
+
+    /** [client] is injectable for tests. Base URL must end with "/". */
+    fun create(baseUrl: String = ApiConfig.baseUrl, client: OkHttpClient = okHttpClient()): WeCleanService =
+        Retrofit.Builder()
+            .baseUrl(baseUrl)
+            .client(client)
+            .addConverterFactory(ApiJson.asConverterFactory("application/json".toMediaType()))
+            .build()
+            .create(WeCleanService::class.java)
+}
