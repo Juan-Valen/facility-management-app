@@ -14,13 +14,15 @@ import kotlin.test.assertTrue
 class ShiftsViewModelTest {
     // Thursday 2026-11-19, ISO week 47
     private val thursday = Dates.toEpochDay(SimpleDate(2026, 11, 19))
+    private var todayEpoch = thursday
     private lateinit var vm: ShiftsViewModel
     private val state get() = vm.uiState.value
 
     @BeforeTest
     fun setUp() {
         TestMain.set()
-        vm = ShiftsViewModel(MockRepository(), MessageBus(), thursday)
+        todayEpoch = thursday
+        vm = ShiftsViewModel(MockRepository(), MessageBus()) { todayEpoch }
     }
 
     @AfterTest
@@ -93,6 +95,25 @@ class ShiftsViewModelTest {
         assertTrue(dates.size >= 3)
         assertEquals(dates.sorted(), dates)
         assertTrue(state.visibleShifts.all { it.employee.contains("Sarah") })
+    }
+
+    @Test
+    fun todayMovesAfterMidnightAndSelectionFollows() {
+        todayEpoch = thursday + 1
+        vm.refreshToday()
+        assertEquals("2026-11-20", state.today)
+        assertEquals("2026-11-20", state.selectedDate)
+        vm.selectDate("2026-11-16")
+        todayEpoch = thursday + 2
+        vm.refreshToday()
+        assertEquals("2026-11-21", state.today)
+        assertEquals("2026-11-16", state.selectedDate) // user's own selection is kept
+    }
+
+    @Test
+    fun datesWithShiftsDrivesCalendarDots() {
+        assertTrue("2026-11-19" in state.datesWithShifts)
+        assertFalse("2026-11-22" in state.datesWithShifts) // Sunday
     }
 
     @Test

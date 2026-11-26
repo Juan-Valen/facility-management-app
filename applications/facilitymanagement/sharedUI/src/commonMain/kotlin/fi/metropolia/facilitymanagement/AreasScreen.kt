@@ -67,7 +67,8 @@ internal fun AreasScreen(vm: AreasViewModel) {
             AreaCard(
                 area = area,
                 verifiedIds = state.verifiedKeyRingIds,
-                busyIds = state.busyIds,
+                verifyingRingIds = state.verifyingRingIds,
+                auditing = area.id in state.auditingAreaIds,
                 audited = area.id in state.auditedAreaIds,
                 onNfcCheck = vm::verifyKeyRing,
                 onAudit = { vm.logAudit(area.id) },
@@ -102,7 +103,8 @@ private fun StatTile(icon: ImageVector, value: String, label: String, modifier: 
 private fun AreaCard(
     area: Area,
     verifiedIds: Set<String>,
-    busyIds: Set<String>,
+    verifyingRingIds: Set<String>,
+    auditing: Boolean,
     audited: Boolean,
     onNfcCheck: (String) -> Unit,
     onAudit: () -> Unit,
@@ -155,7 +157,7 @@ private fun AreaCard(
                             KeyRingRow(
                                 ring = ring,
                                 verified = ring.id in verifiedIds,
-                                busy = ring.id in busyIds,
+                                busy = ring.id in verifyingRingIds,
                                 onNfcCheck = { onNfcCheck(ring.id) },
                             )
                         }
@@ -166,7 +168,7 @@ private fun AreaCard(
 
             Button(
                 onClick = onAudit,
-                enabled = !audited && area.id !in busyIds,
+                enabled = !audited && !auditing,
                 modifier = Modifier.fillMaxWidth().height(46.dp),
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = WeColors.Navy),
@@ -236,7 +238,7 @@ private fun KeyRingRow(ring: KeyRing, verified: Boolean, busy: Boolean, onNfcChe
             }
             KeyKind.VaultMaster -> Text(
                 "Locked", color = WeColors.Ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFFEDEFF1)).padding(horizontal = 8.dp, vertical = 4.dp)
+                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(WeColors.NeutralChip).padding(horizontal = 8.dp, vertical = 4.dp)
             )
         }
     }

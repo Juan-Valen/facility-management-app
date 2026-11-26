@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -16,6 +19,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Business
@@ -49,6 +54,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -59,11 +68,12 @@ import androidx.compose.ui.unit.sp
 internal fun WeCleanHeader(showCart: Boolean, cartCount: Int, onRefresh: () -> Unit, onCart: () -> Unit, onSignOut: (() -> Unit)? = null) {
     Surface(color = Color.White, shadowElevation = 1.dp) {
         Row(
-            Modifier.fillMaxWidth().height(62.dp).padding(start = 16.dp, end = 12.dp),
+            // Edge-to-edge: keep the header below the status bar (clock, battery).
+            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).height(62.dp).padding(start = 16.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                Modifier.size(36.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFFE6F3F7)),
+                Modifier.size(36.dp).clip(RoundedCornerShape(6.dp)).background(WeColors.LogoBg),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Filled.Business, contentDescription = "WeClean logo", tint = WeColors.Teal, modifier = Modifier.size(22.dp))
@@ -85,7 +95,7 @@ internal fun WeCleanHeader(showCart: Boolean, cartCount: Int, onRefresh: () -> U
             if (onSignOut != null) androidx.compose.material3.TextButton(onClick = onSignOut) { Text("Sign out") }
             else Text(
                 "WC", color = WeColors.Navy, fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                modifier = Modifier.clip(CircleShape).background(Color(0xFFE8EEF0))
+                modifier = Modifier.clip(CircleShape).background(WeColors.AvatarBg)
                     .padding(horizontal = 11.dp, vertical = 9.dp)
             )
         }
@@ -105,6 +115,7 @@ internal fun <T> SearchBar(
     placeholder: String = "Search",
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
     Surface(
         color = Color.White,
         shape = RoundedCornerShape(14.dp),
@@ -120,9 +131,12 @@ internal fun <T> SearchBar(
                     value = query,
                     onValueChange = onQueryChange,
                     singleLine = true,
+                    // Search key on the keyboard just closes it; results already update while typing.
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                     textStyle = TextStyle(color = WeColors.Ink, fontSize = 15.sp),
                     cursorBrush = SolidColor(WeColors.Teal),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder }
                 )
             }
             if (query.isNotEmpty()) {
@@ -130,8 +144,10 @@ internal fun <T> SearchBar(
                     Icon(Icons.Filled.Close, contentDescription = "Clear", tint = WeColors.Muted)
                 }
             }
-            Box {
-                IconButton(onClick = { if (filterOptions.isNotEmpty()) menuOpen = true }) {
+            // No filter options → no filter button (a button that does nothing is confusing).
+            if (filterOptions.isEmpty() && query.isEmpty()) Spacer(Modifier.width(12.dp))
+            if (filterOptions.isNotEmpty()) Box {
+                IconButton(onClick = { menuOpen = true }) {
                     Icon(
                         Icons.Filled.Tune, contentDescription = "Filter",
                         tint = if (selectedFilter != null) WeColors.Teal else WeColors.Muted
@@ -221,6 +237,7 @@ internal fun ScanCard(
     onScan: () -> Unit,
     statusText: String? = null,
     compact: Boolean = false,
+    enabled: Boolean = true,
 ) {
     WeCard {
         Column(
@@ -229,9 +246,9 @@ internal fun ScanCard(
         ) {
             val outer = if (compact) 120.dp else 190.dp
             Box(Modifier.size(outer), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(outer).clip(CircleShape).background(Color(0xFFF3FAFC)))
-                Box(Modifier.size(outer * 0.81f).clip(CircleShape).background(Color(0xFFE7F5F9)))
-                Box(Modifier.size(outer * 0.67f).clip(CircleShape).background(Color(0xFFCFEAF2)))
+                Box(Modifier.size(outer).clip(CircleShape).background(WeColors.ScanRing1))
+                Box(Modifier.size(outer * 0.81f).clip(CircleShape).background(WeColors.ScanRing2))
+                Box(Modifier.size(outer * 0.67f).clip(CircleShape).background(WeColors.ScanRing3))
                 Box(Modifier.size(outer * 0.5f).clip(CircleShape).background(WeColors.Teal), contentAlignment = Alignment.Center) {
                     Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(outer * 0.24f))
                 }
@@ -243,6 +260,7 @@ internal fun ScanCard(
             Spacer(Modifier.height(14.dp))
             Button(
                 onClick = onScan,
+                enabled = enabled,
                 shape = RoundedCornerShape(13.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = WeColors.Navy),
                 contentPadding = PaddingValues(horizontal = 22.dp, vertical = 13.dp)

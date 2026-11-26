@@ -1,0 +1,69 @@
+package fi.metropolia.facilitymanagement.data.repository
+
+import fi.metropolia.facilitymanagement.data.StockStatus
+import fi.metropolia.facilitymanagement.data.remote.AddToCartRequest
+import fi.metropolia.facilitymanagement.data.remote.AuditRequest
+import fi.metropolia.facilitymanagement.data.remote.KeyCheckoutRequest
+import fi.metropolia.facilitymanagement.data.remote.KeyVerifyRequest
+import fi.metropolia.facilitymanagement.data.remote.LoginRequest
+import fi.metropolia.facilitymanagement.data.remote.LoginResponse
+import fi.metropolia.facilitymanagement.data.remote.Session
+import fi.metropolia.facilitymanagement.data.remote.SetQuantityRequest
+import fi.metropolia.facilitymanagement.data.remote.retrofit.RetrofitClient
+import fi.metropolia.facilitymanagement.data.remote.retrofit.WeCleanService
+import retrofit2.HttpException
+import kotlin.coroutines.cancellation.CancellationException
+
+/** Android backend repository: Retrofit + OkHttp + kotlinx.serialization. */
+class RetrofitRepository(private val service: WeCleanService = RetrofitClient.create()) : WeCleanRepository {
+
+    /** Legacy email/password login (MSAL sign-in sets [Session] directly). */
+    suspend fun login(email: String, password: String): Result<LoginResponse> = call {
+        service.login(LoginRequest(email, password)).also {
+            Session.clear()
+            Session.token = it.token
+            Session.user = it.user
+        }
+    }
+
+    override suspend fun getShifts(from: String, to: String) = call { service.getShifts(from, to) }
+
+    override suspend fun searchProducts(query: String, status: StockStatus?) =
+        call { service.getProducts(query.trim().ifEmpty { null }, status?.name) }
+    override suspend fun findProductByBarcode(barcode: String) = call { service.getProductByBarcode(barcode.trim()) }
+
+    override suspend fun getCart() = call { service.getCart() }
+    override suspend fun addToCart(productId: String, quantity: Int) =
+        call { service.addToCart(AddToCartRequest(productId, quantity)) }
+    override suspend fun setCartQuantity(productId: String, quantity: Int) =
+        call { service.setCartQuantity(productId, SetQuantityRequest(quantity)) }
+    override suspend fun removeFromCart(productId: String) = call { service.removeFromCart(productId) }
+    override suspend fun clearCart() = call { service.clearCart() }
+    override suspend fun checkout() = call { service.checkout() }
+    override suspend fun getOrders() = call { service.getOrders() }
+
+    override suspend fun getAreas() = call { service.getAreas() }
+    override suspend fun getAreaStats() = call { service.getAreaStats() }
+    override suspend fun logAudit(areaId: String, note: String?) = call { service.logAudit(areaId, AuditRequest(note)) }
+    override suspend fun verifyKeyRing(keyRingId: String, nfcTag: String?) =
+        call { service.verifyKeyRing(keyRingId, KeyVerifyRequest(nfcTag)) }
+
+    override suspend fun getKeys() = call { service.getKeys() }
+    override suspend fun checkoutKey(keyId: String) =
+        call { service.checkoutKey(keyId, KeyCheckoutRequest(Session.user?.id ?: error("Not logged in"))) }
+    override suspend fun returnKey(keyId: String) = call { service.returnKey(keyId) }
+
+    /** Wraps every call; HTTP errors keep their status code in the message (e.g. "HTTP 409"). */
+    private inline fun <T> call(block: () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: HttpException) {
+        Result.failure(ApiHttpException(e.code(), e.response()?.errorBody()?.string()))
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+}
+
+/** Non-2xx response: [code] is the HTTP status, [body] the raw error body (e.g. {"message":"..."}). */
+class ApiHttpException(val code: Int, val body: String?) : Exception("HTTP $code${body?.let { ": $it" } ?: ""}")

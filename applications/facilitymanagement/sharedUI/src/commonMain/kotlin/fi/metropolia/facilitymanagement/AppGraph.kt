@@ -1,14 +1,19 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.data.repository.ChatRepository
+import fi.metropolia.facilitymanagement.data.repository.ChatServiceLocator
 import fi.metropolia.facilitymanagement.data.repository.ServiceLocator
 import fi.metropolia.facilitymanagement.data.repository.WeCleanRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
 /** One-off user messages (snackbars) shared by all screens. */
 open class MessageBus {
-    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 16)
+    // replay = 1: a message sent before the snackbar host starts listening (e.g. a load error at
+    // app start) is still shown once it subscribes.
+    private val _messages = MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 16)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
     /** Last message sent; handy for tests. */
@@ -19,10 +24,15 @@ open class MessageBus {
         last = message
         _messages.tryEmit(message)
     }
+
+    /** Called once a message is on screen, so it isn't replayed again (e.g. after rotation). */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun markShown() = _messages.resetReplayCache()
 }
 
 /** Manual DI: app-wide singletons. */
 object AppGraph {
     val repository: WeCleanRepository get() = ServiceLocator.repository
+    val chatRepository: ChatRepository get() = ChatServiceLocator.repository
     val messages = MessageBus()
 }

@@ -8,8 +8,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.outlined.Apartment
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.VpnKey
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +44,7 @@ private val MainTab.icon: ImageVector
         MainTab.Supplies -> Icons.Outlined.Inventory2
         MainTab.Keys -> Icons.Outlined.VpnKey
         MainTab.Shifts -> Icons.Filled.CalendarMonth
+        MainTab.Chats -> Icons.Outlined.Forum
     }
 
 @Composable
@@ -51,6 +55,7 @@ fun App(onSignOut: (() -> Unit)? = null) {
     val suppliesVm: SuppliesViewModel = viewModel { SuppliesViewModel() }
     val areasVm: AreasViewModel = viewModel { AreasViewModel() }
     val keysVm: KeysViewModel = viewModel { KeysViewModel() }
+    val chatVm: ChatViewModel = viewModel { ChatViewModel() }
 
     val nav by mainVm.uiState.collectAsState()
     // App only observes the small slices it needs; each screen collects its own state,
@@ -60,10 +65,17 @@ fun App(onSignOut: (() -> Unit)? = null) {
     val shiftsLoading by remember(shiftsVm) { shiftsVm.uiState.map { it.isLoading }.distinctUntilChanged() }.collectAsState(false)
     val areasLoading by remember(areasVm) { areasVm.uiState.map { it.isLoading }.distinctUntilChanged() }.collectAsState(false)
     val keysLoading by remember(keysVm) { keysVm.uiState.map { it.isLoading }.distinctUntilChanged() }.collectAsState(false)
+    val chatLoading by remember(chatVm) { chatVm.uiState.map { it.isLoading }.distinctUntilChanged() }.collectAsState(false)
+    val chatUnread by remember(chatVm) { chatVm.uiState.map { it.totalUnread }.distinctUntilChanged() }.collectAsState(0)
+    val chatThreadOpen by remember(chatVm) { chatVm.uiState.map { it.openConversationId != null }.distinctUntilChanged() }.collectAsState(false)
     val snackbar = remember { SnackbarHostState() }
+
+    // Android back on the Cart screen returns to Supplies instead of closing the app.
+    PlatformBackHandler(enabled = nav.showCart) { mainVm.closeCart() }
 
     LaunchedEffect(Unit) {
         AppGraph.messages.messages.collect { msg ->
+            AppGraph.messages.markShown()
             snackbar.currentSnackbarData?.dismiss()
             snackbar.showSnackbar(msg)
         }
@@ -74,14 +86,17 @@ fun App(onSignOut: (() -> Unit)? = null) {
         MainTab.Supplies -> suppliesLoading
         MainTab.Areas -> areasLoading
         MainTab.Keys -> keysLoading
+        MainTab.Chats -> chatLoading
     }
+    // An open chat is full screen (own top bar, input at the bottom), like WhatsApp.
+    val fullScreenChat = nav.selectedTab == MainTab.Chats && chatThreadOpen
 
     MaterialTheme {
         Scaffold(
             containerColor = WeColors.Canvas,
             snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
-                WeCleanHeader(
+                if (!fullScreenChat) WeCleanHeader(
                     showCart = nav.selectedTab == MainTab.Supplies,
                     cartCount = cartCount,
                     onRefresh = {
@@ -90,6 +105,7 @@ fun App(onSignOut: (() -> Unit)? = null) {
                             MainTab.Supplies -> suppliesVm.refresh()
                             MainTab.Areas -> areasVm.refresh()
                             MainTab.Keys -> keysVm.refresh()
+                            MainTab.Chats -> chatVm.refreshConversations()
                         }
                     },
                     onCart = mainVm::openCart,
@@ -97,18 +113,26 @@ fun App(onSignOut: (() -> Unit)? = null) {
                 )
             },
             bottomBar = {
-                NavigationBar(containerColor = Color.White, tonalElevation = 2.dp) {
+                if (!fullScreenChat) NavigationBar(containerColor = Color.White, tonalElevation = 2.dp) {
                     MainTab.entries.forEach { tab ->
                         NavigationBarItem(
                             selected = nav.selectedTab == tab,
                             onClick = { mainVm.selectTab(tab) },
-                            icon = { Icon(tab.icon, contentDescription = null, modifier = Modifier.size(23.dp)) },
+                            icon = {
+                                if (tab == MainTab.Chats && chatUnread > 0) {
+                                    BadgedBox(badge = { Badge { Text(if (chatUnread > 99) "99+" else "$chatUnread") } }) {
+                                        Icon(tab.icon, contentDescription = null, modifier = Modifier.size(23.dp))
+                                    }
+                                } else {
+                                    Icon(tab.icon, contentDescription = null, modifier = Modifier.size(23.dp))
+                                }
+                            },
                             label = { Text(tab.title, fontSize = 12.sp) },
                             alwaysShowLabel = true,
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = WeColors.Navy,
                                 selectedTextColor = WeColors.Navy,
-                                indicatorColor = Color(0xFFE5F3F7),
+                                indicatorColor = WeColors.NavIndicator,
                                 unselectedIconColor = WeColors.Ink,
                                 unselectedTextColor = WeColors.Ink,
                             )
@@ -124,6 +148,7 @@ fun App(onSignOut: (() -> Unit)? = null) {
                     nav.selectedTab == MainTab.Supplies -> SuppliesScreen(suppliesVm, onOpenCart = mainVm::openCart)
                     nav.selectedTab == MainTab.Areas -> AreasScreen(areasVm)
                     nav.selectedTab == MainTab.Keys -> KeysScreen(keysVm)
+                    nav.selectedTab == MainTab.Chats -> ChatsScreen(chatVm)
                 }
                 if (isLoading) {
                     LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter), color = WeColors.Teal)

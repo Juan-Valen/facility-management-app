@@ -40,6 +40,10 @@ kotlin {
         }
         androidMain.dependencies {
             implementation(libs.ktor.client.okhttp)
+            // Android networking: Retrofit + OkHttp (iOS keeps Ktor/Darwin)
+            implementation(libs.retrofit)
+            implementation(libs.retrofit.kotlinxSerialization)
+            implementation(libs.okhttp)
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)

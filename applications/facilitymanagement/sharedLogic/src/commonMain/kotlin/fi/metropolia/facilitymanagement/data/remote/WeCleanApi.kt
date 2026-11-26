@@ -3,6 +3,9 @@ package fi.metropolia.facilitymanagement.data.remote
 import fi.metropolia.facilitymanagement.data.Area
 import fi.metropolia.facilitymanagement.data.AreaStats
 import fi.metropolia.facilitymanagement.data.Cart
+import fi.metropolia.facilitymanagement.data.ChatMessage
+import fi.metropolia.facilitymanagement.data.ChatUser
+import fi.metropolia.facilitymanagement.data.Conversation
 import fi.metropolia.facilitymanagement.data.KeyItem
 import fi.metropolia.facilitymanagement.data.OrderSummary
 import fi.metropolia.facilitymanagement.data.Product
@@ -163,4 +166,26 @@ class WeCleanApi(private val client: HttpClient = createHttpClient()) {
         client.post(Endpoints.keyCheckout(keyId)) { setBody(request) }.body()
 
     suspend fun returnKey(keyId: String): KeyItem = client.post(Endpoints.keyReturn(keyId)).body()
+
+    // Chat
+    suspend fun getChatMe(): ChatUser = client.get(Endpoints.CHAT_ME).body()
+
+    suspend fun getChatContacts(): List<ChatUser> = client.get(Endpoints.CHAT_CONTACTS).body()
+
+    suspend fun getConversations(): List<Conversation> = client.get(Endpoints.CHAT_CONVERSATIONS).body()
+
+    suspend fun startConversation(request: StartChatRequest): Conversation =
+        client.post(Endpoints.CHAT_CONVERSATIONS) { setBody(request) }.body()
+
+    suspend fun getMessages(conversationId: String, afterMillis: Long? = null): List<ChatMessage> =
+        client.get(Endpoints.chatMessages(conversationId)) {
+            if (afterMillis != null) parameter("after", afterMillis)
+        }.body()
+
+    suspend fun sendMessage(conversationId: String, request: SendMessageRequest): ChatMessage =
+        client.post(Endpoints.chatMessages(conversationId)) { setBody(request) }.body()
+
+    suspend fun markRead(conversationId: String) {
+        client.post(Endpoints.chatRead(conversationId))
+    }
 }

@@ -40,6 +40,7 @@ kotlin {
     }
     sourceSets {
         androidMain.dependencies {
+            implementation(libs.androidx.activity.compose) // BackHandler (PlatformBackHandler.android.kt)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
         }

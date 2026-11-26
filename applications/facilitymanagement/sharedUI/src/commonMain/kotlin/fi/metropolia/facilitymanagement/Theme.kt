@@ -18,4 +18,21 @@ internal object WeColors {
     val PurpleBg = Color(0xFFF3E8FB); val PurpleFg = Color(0xFF8E44C9)
     val RedBg = Color(0xFFFDE8EA); val RedFg = Color(0xFFC0283A)
     val BlueBg = Color(0xFFDDEBFA); val BlueFg = Color(0xFF1D5F9E)
+
+    // Surfaces & accents
+    val NavIndicator = Color(0xFFE5F3F7)
+    val LogoBg = Color(0xFFE6F3F7)
+    val AvatarBg = Color(0xFFE8EEF0)
+    val NeutralChip = Color(0xFFEDEFF1)
+    val ScanRing1 = Color(0xFFF3FAFC)
+    val ScanRing2 = Color(0xFFE7F5F9)
+    val ScanRing3 = Color(0xFFCFEAF2)
+
+    // Chat (WhatsApp-like)
+    val ChatWallpaper = Color(0xFFEFEAE2)
+    val ChatBubbleMine = Color(0xFFD9FDD3)
+    val ChatBubbleTheirs = Color.White
+    val ChatMeta = Color(0xFF667781)
+    val ChatReadTick = Color(0xFF53BDEB)
+    val ChatUnread = Color(0xFF25D366)
 }

@@ -31,11 +31,15 @@ Register the iOS bundle identifier and `msauth.<bundle-id>://auth` redirect URI 
 | `data/Models.kt` | Domain models = response DTOs (`Shift`, `Product`, `Cart`, `CartItem`, `OrderSummary`, `Area`, `KeyRing`, `AreaStats`, `KeyItem`) |
 | `data/remote/Dtos.kt` | Request bodies (`LoginRequest`, `AddToCartRequest`, `SetQuantityRequest`, …) |
 | `data/remote/ApiConfig.kt` | `ApiConfig` (base URL, mock switch, timeout) + `Endpoints` (all paths) |
-| `data/remote/WeCleanApi.kt` | Ktor client, one function per endpoint, bearer token (`Session`) |
+| `data/remote/WeCleanApi.kt` | **iOS**: Ktor client, one function per endpoint, bearer token (`Session`) |
+| `androidMain/.../remote/retrofit/WeCleanService.kt` | **Android**: Retrofit interface, one annotated function per endpoint |
+| `androidMain/.../remote/retrofit/RetrofitClient.kt` | **Android**: OkHttp client + `AuthInterceptor` (same host check, HTTPS rule and bearer token as iOS) |
+| `data/ChatModels.kt`, `data/repository/ChatRepository.kt` | Chat models + `ChatRepository` (Mock / Ktor `RemoteChatRepository` / Android `RetrofitChatRepository`) |
+| `androidMain/.../repository/RetrofitRepository.kt` | **Android**: repository on top of Retrofit; HTTP errors become `ApiHttpException(code, body)` |
 | `data/repository/WeCleanRepository.kt` | `RemoteRepository` (real API) / `MockRepository` (stateful demo backend, follows the same rules) / `ServiceLocator` |
 | `sharedLogic/src/commonTest/.../WeCleanApiTest.kt` | API tests with Ktor `MockEngine` |
 
-Stack: Ktor 3.6.1 · kotlinx.serialization 1.13.0 · coroutines 1.11.0
+Stack: Android → Retrofit 3.0.0 + OkHttp 5.5.1 · iOS → Ktor 3.6.1 (Darwin) · kotlinx.serialization 1.13.0 · coroutines 1.11.0
 
 ---
 
@@ -262,6 +266,52 @@ Request `{ "employeeId": "u1" }` (from `Session.user.id`) → returns the update
 No body → returns the updated `KeyItem` with `checkedOutBy: null`.
 
 ---
+
+### Chat (#21–#26)
+
+In-app chat between roles (Manager, Supervisor, Worker), one-to-one, WhatsApp-style.
+- **Updates:** the app polls. The open chat is fetched every 3 s with `?after=<cursor>`, and the chat list every 10 s while the Chats tab is visible. A WebSocket can replace polling later without changing these endpoints.
+- **Times:** all times are epoch milliseconds (UTC). The app formats them in the device's time zone.
+
+| # | Method | Path | Body | Response |
+|---|---|---|---|---|
+| 21 | GET | `chat/me` | – | `ChatUser` (the signed-in user) |
+| 22 | GET | `chat/contacts` | – | `ChatUser[]`: people the user may chat with (the server applies role rules) |
+| 23 | GET | `chat/conversations` | – | `Conversation[]`, newest activity first |
+| 24 | POST | `chat/conversations` | `{ "participantId": "u-sarah" }` | `Conversation`: the existing 1:1 conversation, or a new one |
+| 25 | GET | `chat/conversations/{id}/messages?after=<millis>` | – | `ChatMessage[]`, oldest first. With `after`, only messages whose `updatedAt > after` |
+| 25 | POST | `chat/conversations/{id}/messages` | `{ "text": "...", "clientId": "local-…" }` | `ChatMessage` (`201`) |
+| 26 | POST | `chat/conversations/{id}/read` | – | `204`: marks the other person's messages as Read |
+
+```jsonc
+// ChatUser   (role: "Manager" | "Supervisor" | "Worker")
+{ "id": "u-sarah", "name": "Sarah T.", "role": "Worker", "subtitle": "Patient Ward 2A" }
+
+// ChatMessage   (status: "Sent" | "Delivered" | "Read")
+{ "id": "m42", "conversationId": "c-sarah", "senderId": "me", "text": "Are you on site?",
+  "sentAt": 1795660000000, "status": "Delivered", "clientId": "local-1795660000000-1", "updatedAt": 1795660000500 }
+
+// Conversation
+{ "id": "c-sarah", "participant": { ...ChatUser }, "lastMessage": { ...ChatMessage },
+  "unreadCount": 2, "updatedAt": 1795660000000 }
+```
+
+Server rules:
+- **`updatedAt`:** set it whenever a message is created **or** its status changes. The app uses it as the polling cursor, so status changes (✓ → ✓✓ → blue ✓✓) also reach the sender.
+- **`clientId`:** if the same `clientId` is sent twice for a conversation (a retry), return the stored message instead of creating a duplicate. Echo `clientId` in the response.
+- **Status:** a message starts as **Sent**. It becomes **Delivered** when the recipient's app fetches it, and **Read** after `POST …/read`.
+- **Who can chat with whom:** for example, Managers with everyone, and Workers with Managers and Supervisors. Return `403` if the user isn't allowed to chat with `participantId`, or isn't part of the conversation.
+- **Validation:** text must be 1–2000 characters after trimming (`400` otherwise).
+
+Suggested tables:
+
+```sql
+conversations         (id PK, created_at)
+conversation_members  (conversation_id FK, user_id FK, last_read_at, PK(conversation_id, user_id))
+messages              (id PK, conversation_id FK, sender_id FK users, text, client_id, status,
+                       sent_at, updated_at, UNIQUE(conversation_id, sender_id, client_id))
+-- index: messages(conversation_id, updated_at)
+```
 
 ## 4. Suggested database schema
 
