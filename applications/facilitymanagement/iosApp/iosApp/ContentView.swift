@@ -1,3 +1,5 @@
+import AVFoundation
+import VisionKit
 import SwiftUI
 import SharedUI
 import MSAL
@@ -33,8 +35,10 @@ private struct ComposeView: UIViewControllerRepresentable {
     let actions: IosAccountActions
 
     func makeUIViewController(context: Context) -> UIViewController {
-        MainViewControllerKt.MainViewController(actions: actions)
+        MainViewControllerKt.MainViewController(actions: actions, scanner: context.coordinator)
     }
+
+    func makeCoordinator() -> SupplyScanner { SupplyScanner() }
 
     func updateUIViewController(_ controller: UIViewController, context: Context) {}
 }
@@ -123,5 +127,76 @@ private final class IOSSession: NSObject, ObservableObject, IosAccountActions {
             account = nil
             signedIn = false
         } catch { message = "Sign-out failed. Please try again." }
+    }
+}
+
+// Keep the scanner delegate alive for the lifetime of the Compose host.
+private final class SupplyScanner: NSObject, IosBarcodeScanner {
+    private var delegate: NSObject?
+
+    func scan(reply: BarcodeReply) {
+        guard #available(iOS 16.0, *), DataScannerViewController.isSupported else {
+            reply.complete(code: nil)
+            return
+        }
+        AVCaptureDevice.requestAccess(for: .video) { granted in
+            DispatchQueue.main.async {
+                guard granted, DataScannerViewController.isAvailable,
+                      let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+                        .first(where: { $0.activationState == .foregroundActive }),
+                      let host = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController,
+                      host.presentedViewController == nil else {
+                    reply.complete(code: nil)
+                    return
+                }
+                let camera = DataScannerViewController(recognizedDataTypes: [.barcode()], isHighlightingEnabled: true)
+                let handler = SupplyScanDelegate(reply: reply)
+                self.delegate = handler
+                camera.delegate = handler
+                camera.navigationItem.title = "Scan supply barcode"
+                camera.navigationItem.leftBarButtonItem = UIBarButtonItem(
+                    barButtonSystemItem: .cancel, target: handler, action: #selector(SupplyScanDelegate.cancel))
+                let navigation = UINavigationController(rootViewController: camera)
+                handler.camera = camera
+                host.present(navigation, animated: true) {
+                    do { try camera.startScanning() } catch { handler.finish(nil) }
+                }
+            }
+        }
+    }
+}
+
+@available(iOS 16.0, *)
+private final class SupplyScanDelegate: NSObject, DataScannerViewControllerDelegate {
+    weak var camera: DataScannerViewController?
+    private var reply: BarcodeReply?
+    init(reply: BarcodeReply) { self.reply = reply }
+
+    @objc func cancel() {
+        reply = nil
+        camera?.stopScanning()
+        camera?.navigationController?.dismiss(animated: true)
+    }
+
+    func finish(_ code: String?) {
+        guard let reply else { return }
+        self.reply = nil
+        camera?.stopScanning()
+        camera?.navigationController?.dismiss(animated: true) { reply.complete(code: code) }
+    }
+
+    func dataScanner(_ dataScanner: DataScannerViewController, didAdd addedItems: [RecognizedItem],
+                     allItems: [RecognizedItem]) {
+        for case let .barcode(item) in addedItems {
+            if let value = item.payloadStringValue, !value.isEmpty {
+                finish(value)
+                return
+            }
+        }
+    }
+
+    func dataScanner(_ dataScanner: DataScannerViewController,
+                     becameUnavailableWithError error: DataScannerViewController.ScanningUnavailable) {
+        finish(nil)
     }
 }

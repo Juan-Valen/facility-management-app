@@ -54,6 +54,7 @@ import fi.metropolia.facilitymanagement.data.StockStatus
 internal fun SuppliesScreen(vm: SuppliesViewModel, onOpenCart: () -> Unit) {
     val state by vm.uiState.collectAsState()
     var showScanDialog by rememberSaveable { mutableStateOf(false) }
+    val scan = rememberBarcodeScanner(vm::onBarcodeScanned) { showScanDialog = true }
     val filterOptions = remember {
         listOf(
             FilterOption<StockStatus>("All products", null),
@@ -84,10 +85,13 @@ internal fun SuppliesScreen(vm: SuppliesViewModel, onOpenCart: () -> Unit) {
                 ScanCard(
                     icon = Icons.Filled.QrCodeScanner,
                     buttonText = "Tap to Scan Barcode",
-                    onScan = { showScanDialog = true },
+                    onScan = scan,
                     statusText = state.scannedProduct?.let { "Scanned: ${it.barcode}" },
                     compact = true,
                 )
+            }
+            item(key = "manual-entry") {
+                TextButton(onClick = { showScanDialog = true }) { Text("Enter barcode manually") }
             }
             if (state.scannedProduct != null) {
                 item(key = "clear-scan", contentType = "label") {
@@ -174,10 +178,8 @@ private fun CartBar(count: Int, lines: Int, onClick: () -> Unit, modifier: Modif
     }
 }
 
-/**
- * Fallback manual entry until the platform camera scanner (ML Kit / AVFoundation)
- * is wired via expect/actual; the scanner should call [SuppliesViewModel.onBarcodeScanned].
- */
+@Composable
+internal expect fun rememberBarcodeScanner(onCode: (String) -> Unit, onUnavailable: () -> Unit): () -> Unit
 @Composable
 private fun BarcodeEntryDialog(onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
     var code by rememberSaveable { mutableStateOf("") }
