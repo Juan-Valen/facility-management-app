@@ -9,10 +9,10 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/labstack/echo/v5"
-	"github.com/labstack/echo/v5/middleware"
+	//"github.com/labstack/echo/v5/middleware"
 )
 
-var db *sql.DB
+var Db *sql.DB
 
 func main() {
 	connStr := "postgresql://appuser:4Ter-Vw*39@localhost:5432/facility_management"
@@ -21,8 +21,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	Db = db
 
-	defer db.Close()
+	defer Db.Close()
 
 	if err := db.PingContext(context.Background()); err != nil {
 		log.Fatal("Couldn't connect database: ", err)
@@ -32,8 +33,6 @@ func main() {
 	e := echo.New()
 
 	// Middleware
-	e.Use(middleware.RequestLogger())
-	e.Use(middleware.Recover())
 
 	// Route => handler
 	e.GET("/", func(c *echo.Context) error {

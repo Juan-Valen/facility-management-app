@@ -19,21 +19,22 @@ func productsHandler(c *echo.Context) error {
 		price      int
 		unit       string
 	}
+
 	ctx, cancel := context.WithTimeout(c.Request().Context(), 60*time.Second)
 	defer cancel()
-	var emails []string
-	rows, err := db.QueryContext(ctx, "SELECT product_id, barcode, name, type AS typea, unit, price FROM products;")
+	var products []product
+	rows, err := Db.QueryContext(ctx, "SELECT product_id, barcode, name, type AS typea, price, unit FROM products;")
 	if err != nil {
 		return c.String(http.StatusInternalServerError, err.Error())
 	}
 
 	for rows.Next() {
-		var email string
-		err = rows.Scan(&email)
+		var prod product
+		err = rows.Scan(&prod)
 		if err != nil {
 			break
 		}
-		emails = append(emails, email)
+		products = append(products, prod)
 	}
 	// Check for errors during rows "Close".
 	// This may be more important if multiple statements are executed
@@ -51,6 +52,6 @@ func productsHandler(c *echo.Context) error {
 	if err = rows.Err(); err != nil {
 		return c.String(http.StatusInternalServerError, err.Error())
 	}
-	fmt.Println(emails)
-	return c.JSON(http.StatusOK, emails)
+	fmt.Println(products)
+	return c.JSON(http.StatusOK, products)
 }

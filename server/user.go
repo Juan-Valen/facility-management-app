@@ -10,10 +10,21 @@ import (
 )
 
 func userIdHandler(c *echo.Context) error {
+	type user struct {
+		Email string `json:"email"`
+	}
+
 	ctx, cancel := context.WithTimeout(c.Request().Context(), 60*time.Second)
 	defer cancel()
+	// Create user
+
+	var u user
+	if err := c.Bind(&u); err != nil {
+		return err
+	}
+	defer cancel()
 	var user_id int
-	rows, err := db.QueryContext(ctx, "SELECT user_id FROM users WHERE email = $0;")
+	rows, err := Db.QueryContext(ctx, "SELECT user_id FROM users WHERE email = $1;", u.Email)
 	if err != nil {
 		return c.String(http.StatusInternalServerError, err.Error())
 	}
@@ -50,7 +61,7 @@ func emailsHandler(c *echo.Context) error {
 	ctx, cancel := context.WithTimeout(c.Request().Context(), 60*time.Second)
 	defer cancel()
 	var emails []string
-	rows, err := db.QueryContext(ctx, "select email from users;")
+	rows, err := Db.QueryContext(ctx, "select email from users;")
 	if err != nil {
 		return c.String(http.StatusInternalServerError, err.Error())
 	}
@@ -92,13 +103,14 @@ func createUserHandler(c *echo.Context) error {
 	ctx, cancel := context.WithTimeout(c.Request().Context(), 60*time.Second)
 	defer cancel()
 	// Create user
+
 	var u user
 	if err := c.Bind(&u); err != nil {
 		return err
 	}
 
 	// Insert user into database
-	_, err := db.ExecContext(ctx, "INSERT INTO users (email, name) VALUES ($1, $2)", u.Email, u.Name)
+	_, err := Db.ExecContext(ctx, "INSERT INTO users (email, name) VALUES ($1, $2)", u.Email, u.Name)
 	if err != nil {
 		fmt.Println(err)
 		return c.String(http.StatusInternalServerError, err.Error())
