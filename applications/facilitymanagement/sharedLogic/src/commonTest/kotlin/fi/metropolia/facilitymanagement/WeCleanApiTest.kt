@@ -143,4 +143,35 @@ class WeCleanApiTest {
         val api = api { respond("""{"message":"not found"}""", HttpStatusCode.NotFound, jsonHeaders) }
         assertTrue(RemoteRepository(api).findProductByBarcode("123").isFailure)
     }
+
+    @Test
+    fun chatEndpoints() = runTest {
+        val calls = mutableListOf<String>()
+        val msg = """{"id":"m1","conversationId":"c1","senderId":"me","text":"hi","sentAt":1,"status":"Sent","clientId":"local-1","updatedAt":1}"""
+        val api = api { req ->
+            calls += "${req.method.value} ${req.url.encodedPath}${if (req.url.parameters.isEmpty()) "" else "?" + req.url.encodedQuery}"
+            when {
+                req.url.encodedPath.endsWith("/read") -> ok("")
+                req.method == HttpMethod.Post && req.url.encodedPath.endsWith("/messages") -> {
+                    assertEquals("""{"text":"hi","clientId":"local-1"}""", req.bodyText())
+                    ok(msg)
+                }
+                req.url.encodedPath.endsWith("/messages") -> ok("[$msg]")
+                req.method == HttpMethod.Post -> ok("""{"id":"c1","participant":{"id":"u1","name":"A","role":"Worker"}}""")
+                else -> ok("[]")
+            }
+        }
+        api.getConversations()
+        api.startConversation(fi.metropolia.facilitymanagement.data.remote.StartChatRequest("u1"))
+        assertEquals("local-1", api.sendMessage("c1", fi.metropolia.facilitymanagement.data.remote.SendMessageRequest("hi", "local-1")).clientId)
+        assertEquals(1, api.getMessages("c1", afterMillis = 42).size)
+        api.markRead("c1")
+        assertEquals(
+            listOf(
+                "GET /api/chat/conversations", "POST /api/chat/conversations", "POST /api/chat/conversations/c1/messages",
+                "GET /api/chat/conversations/c1/messages?after=42", "POST /api/chat/conversations/c1/read",
+            ),
+            calls
+        )
+    }
 }

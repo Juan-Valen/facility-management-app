@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,10 +43,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import fi.metropolia.facilitymanagement.data.Dates
 import fi.metropolia.facilitymanagement.data.MonthCell
 import fi.metropolia.facilitymanagement.data.Shift
@@ -54,6 +61,13 @@ import fi.metropolia.facilitymanagement.data.WeekDay
 
 private val WEEKDAY_INITIALS = listOf("M", "T", "W", "T", "F", "S", "S")
 
+/** Screen-reader label for a calendar day, e.g. "Thu, Nov 19, today, has shifts". */
+private fun dayDescription(date: String, isToday: Boolean, hasShifts: Boolean): String = buildString {
+    append(Dates.shortLabel(date))
+    if (isToday) append(", today")
+    append(if (hasShifts) ", has shifts" else ", no shifts")
+}
+
 @Composable
 internal fun ShiftsScreen(vm: ShiftsViewModel) {
     val state by vm.uiState.collectAsState()
@@ -61,6 +75,12 @@ internal fun ShiftsScreen(vm: ShiftsViewModel) {
         listOf(FilterOption<ShiftType>("All shifts", null)) + ShiftType.entries.map { FilterOption(it.name, it) }
     }
     val shifts = state.visibleShifts
+
+    // Keep "today" correct if the app stayed open past midnight.
+    LifecycleResumeEffect(vm) {
+        vm.refreshToday()
+        onPauseOrDispose { }
+    }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = ScreenSpacing) {
         item(key = "search", contentType = "search") {
@@ -90,7 +110,7 @@ internal fun ShiftsScreen(vm: ShiftsViewModel) {
                     cells = state.monthCells,
                     selected = state.selectedDate,
                     today = state.today,
-                    hasShifts = state::hasShifts,
+                    datesWithShifts = state.datesWithShifts,
                     onPrev = vm::previousMonth,
                     onNext = vm::nextMonth,
                     onSelect = vm::selectFromMonth,
@@ -100,7 +120,7 @@ internal fun ShiftsScreen(vm: ShiftsViewModel) {
                     days = state.week,
                     selected = state.selectedDate,
                     today = state.today,
-                    hasShifts = state::hasShifts,
+                    datesWithShifts = state.datesWithShifts,
                     onSelect = vm::selectDate,
                     onPrev = vm::previousWeek,
                     onNext = vm::nextWeek,
@@ -159,7 +179,7 @@ private fun DateHeader(
             TextButton(onClick = onToday) { Text("Today", color = WeColors.Primary, fontSize = 13.sp) }
         }
         Row(
-            Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onToggleMonth).padding(horizontal = 4.dp, vertical = 6.dp),
+            Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onToggleMonth).padding(horizontal = 4.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(if (monthView) "Week" else "Full Month", color = WeColors.Primary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -176,7 +196,7 @@ private fun WeekStrip(
     days: List<WeekDay>,
     selected: String,
     today: String,
-    hasShifts: (String) -> Boolean,
+    datesWithShifts: Set<String>,
     onSelect: (String) -> Unit,
     onPrev: () -> Unit,
     onNext: () -> Unit,
@@ -188,11 +208,12 @@ private fun WeekStrip(
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             days.forEach { day ->
                 DayCell(
+                    date = day.date,
                     label = day.label,
                     day = day.dayOfMonth,
                     isSelected = day.date == selected,
                     isToday = day.date == today,
-                    hasShifts = hasShifts(day.date),
+                    hasShifts = day.date in datesWithShifts,
                     onClick = { onSelect(day.date) },
                     modifier = Modifier.weight(1f),
                 )
@@ -206,6 +227,7 @@ private fun WeekStrip(
 
 @Composable
 private fun DayCell(
+    date: String,
     label: String,
     day: Int,
     isSelected: Boolean,
@@ -224,7 +246,12 @@ private fun DayCell(
             .clip(RoundedCornerShape(12.dp))
             .background(if (isSelected) WeColors.Navy else Color.White)
             .border(if (isToday && !isSelected) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .selectable(selected = isSelected, role = Role.Tab, onClick = onClick)
+            .clearAndSetSemantics {
+                contentDescription = dayDescription(date, isToday, hasShifts)
+                selected = isSelected
+                role = Role.Tab
+            }
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -253,7 +280,7 @@ private fun MonthCalendar(
     cells: List<MonthCell?>,
     selected: String,
     today: String,
-    hasShifts: (String) -> Boolean,
+    datesWithShifts: Set<String>,
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onSelect: (String) -> Unit,
@@ -283,7 +310,7 @@ private fun MonthCalendar(
                                     cell = cell,
                                     isSelected = cell.date == selected,
                                     isToday = cell.date == today,
-                                    hasShifts = hasShifts(cell.date),
+                                    hasShifts = cell.date in datesWithShifts,
                                     onClick = { onSelect(cell.date) },
                                 )
                             }
@@ -302,7 +329,12 @@ private fun MonthDay(cell: MonthCell, isSelected: Boolean, isToday: Boolean, has
             .clip(CircleShape)
             .background(if (isSelected) WeColors.Navy else Color.Transparent)
             .then(if (isToday && !isSelected) Modifier.border(1.5.dp, WeColors.Teal, CircleShape) else Modifier)
-            .clickable(onClick = onClick),
+            .selectable(selected = isSelected, role = Role.Tab, onClick = onClick)
+            .clearAndSetSemantics {
+                contentDescription = dayDescription(cell.date, isToday, hasShifts)
+                selected = isSelected
+                role = Role.Tab
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {

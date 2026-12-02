@@ -30,34 +30,39 @@ data class ShiftsUiState(
     val shiftsByDate: Map<String, List<Shift>> = emptyMap(),
     val isLoading: Boolean = false,
 ) {
-    val week: List<WeekDay> get() = Dates.weekOf(Dates.epochOf(selectedDate))
-    val weekNumber: Int get() = Dates.isoWeek(Dates.epochOf(selectedDate))
-    val monthTitle: String get() = Dates.monthTitle(displayedMonth)
-    val monthCells: List<MonthCell?> get() = Dates.monthGrid(displayedMonth)
-    val isSearching: Boolean get() = query.isNotBlank()
+    // Derived values are computed once per state instance (not on every read), so the calendar
+    // gets stable inputs and only redraws when they actually change.
+    val week: List<WeekDay> = Dates.weekOf(Dates.epochOf(selectedDate))
+    val weekNumber: Int = Dates.isoWeek(Dates.epochOf(selectedDate))
+    val monthTitle: String = Dates.monthTitle(displayedMonth)
+    val monthCells: List<MonthCell?> = Dates.monthGrid(displayedMonth)
+    val isSearching: Boolean = query.isNotBlank()
 
-    fun hasShifts(date: String): Boolean = !shiftsByDate[date].isNullOrEmpty()
+    /** Dates that have at least one shift (dots in the calendar). */
+    val datesWithShifts: Set<String> = shiftsByDate.filterValues { it.isNotEmpty() }.keys
+
+    fun hasShifts(date: String): Boolean = date in datesWithShifts
 
     /** Selected day, or the whole week when searching. Sorted by date/time. */
-    val visibleShifts: List<Shift>
-        get() {
-            val source = if (isSearching) week.flatMap { shiftsByDate[it.date].orEmpty() }
-            else shiftsByDate[selectedDate].orEmpty()
-            val q = query.trim()
-            return source.filter {
-                (filter == null || it.type == filter) &&
-                    (q.isEmpty() || it.title.contains(q, true) || it.employee.contains(q, true) || it.location.contains(q, true))
-            }.sortedWith(compareBy({ it.date }, { it.time }))
-        }
+    val visibleShifts: List<Shift> = run {
+        val source = if (isSearching) week.flatMap { shiftsByDate[it.date].orEmpty() }
+        else shiftsByDate[selectedDate].orEmpty()
+        val q = query.trim()
+        source.filter {
+            (filter == null || it.type == filter) &&
+                (q.isEmpty() || it.title.contains(q, true) || it.employee.contains(q, true) || it.location.contains(q, true))
+        }.sortedWith(compareBy({ it.date }, { it.time }))
+    }
 }
 
 class ShiftsViewModel(
     private val repository: WeCleanRepository = AppGraph.repository,
     private val messages: MessageBus = AppGraph.messages,
-    todayEpochDay: Long = currentLocalEpochDay(),
+    /** Source of "today" (epoch day). Re-read on resume so the calendar is right after midnight. */
+    private val todayEpochDay: () -> Long = ::currentLocalEpochDay,
 ) : ViewModel() {
 
-    private val today = Dates.isoOf(todayEpochDay)
+    private var today = Dates.isoOf(todayEpochDay())
     private val _uiState = MutableStateFlow(ShiftsUiState(today = today, selectedDate = today, displayedMonth = today))
     val uiState: StateFlow<ShiftsUiState> = _uiState.asStateFlow()
 
@@ -78,6 +83,19 @@ class ShiftsViewModel(
     fun previousWeek() = selectDate(Dates.addDays(_uiState.value.selectedDate, -7))
     fun nextWeek() = selectDate(Dates.addDays(_uiState.value.selectedDate, 7))
     fun goToToday() = selectDate(today)
+
+    /**
+     * Called when the screen resumes. If the date changed (app left open past midnight),
+     * "today" moves; if the user was looking at the old today, the selection follows.
+     */
+    fun refreshToday() {
+        val newToday = Dates.isoOf(todayEpochDay())
+        if (newToday == today) return
+        val oldToday = today
+        today = newToday
+        _uiState.update { it.copy(today = newToday) }
+        if (_uiState.value.selectedDate == oldToday) selectDate(newToday)
+    }
 
     fun toggleMonthView() {
         val show = !_uiState.value.monthView

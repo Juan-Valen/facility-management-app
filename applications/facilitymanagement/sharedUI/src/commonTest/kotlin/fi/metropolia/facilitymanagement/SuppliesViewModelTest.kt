@@ -94,6 +94,18 @@ class SuppliesViewModelTest {
     }
 
     @Test
+    fun detailsAndScanShowFreshStockAfterCheckout() {
+        val p = product("PRD-7702") // stock 18
+        vm.showDetails(p)
+        vm.onBarcodeScanned(p.barcode)
+        repeat(2) { vm.addToCart(p) }
+        vm.checkout()
+        assertEquals(16, state.detailsProduct?.stock)   // derived, not a stale copy
+        assertEquals(16, state.scannedProduct?.stock)
+        assertEquals(false, state.cartBusy)
+    }
+
+    @Test
     fun clearCart() {
         vm.addToCart(product("PRD-7702"))
         vm.clearCart()

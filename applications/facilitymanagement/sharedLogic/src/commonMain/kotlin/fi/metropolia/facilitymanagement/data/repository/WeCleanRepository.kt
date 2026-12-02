@@ -221,6 +221,6 @@ class MockRepository(private val latencyMs: Long = 0) : WeCleanRepository {
 
 object ServiceLocator {
     val repository: WeCleanRepository by lazy {
-        if (ApiConfig.useMockData) MockRepository(latencyMs = 400) else RemoteRepository()
+        if (ApiConfig.useMockData) MockRepository(latencyMs = 400) else createRemoteRepository()
     }
 }

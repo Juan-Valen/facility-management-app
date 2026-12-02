@@ -3,6 +3,12 @@ package fi.metropolia.facilitymanagement.data
 /** Days since 1970-01-01 in the device's local time zone. */
 expect fun currentLocalEpochDay(): Long
 
+/** Current time, epoch milliseconds (UTC). */
+expect fun currentTimeMillis(): Long
+
+/** Offset of the device's time zone from UTC at [epochMillis], in milliseconds. */
+expect fun localOffsetMillis(epochMillis: Long): Long
+
 data class SimpleDate(val year: Int, val month: Int, val day: Int) {
     val iso: String get() = "$year-${month.pad()}-${day.pad()}"
     private fun Int.pad() = toString().padStart(2, '0')

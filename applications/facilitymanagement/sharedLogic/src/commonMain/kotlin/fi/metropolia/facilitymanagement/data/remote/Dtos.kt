@@ -38,3 +38,11 @@ data class KeyCheckoutRequest(val employeeId: String)
 
 @Serializable
 data class ApiError(val message: String)
+
+/** POST chat/conversations — returns the existing 1:1 conversation or creates it. */
+@Serializable
+data class StartChatRequest(val participantId: String)
+
+/** POST chat/conversations/{id}/messages */
+@Serializable
+data class SendMessageRequest(val text: String, val clientId: String)

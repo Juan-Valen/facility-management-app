@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 @Immutable
@@ -19,7 +21,10 @@ data class AreasUiState(
     val stats: AreaStats? = null,
     val isLoading: Boolean = false,
     val verifiedKeyRingIds: Set<String> = emptySet(),
-    val busyIds: Set<String> = emptySet(),
+    /** Key rings with an NFC check in progress. */
+    val verifyingRingIds: Set<String> = emptySet(),
+    /** Areas with an audit request in progress (separate set: area and key-ring ids can collide). */
+    val auditingAreaIds: Set<String> = emptySet(),
     val auditedAreaIds: Set<String> = emptySet(),
 ) {
     val visibleAreas: List<Area>
@@ -50,21 +55,25 @@ class AreasViewModel(
     fun refresh() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            repository.getAreas()
-                .onSuccess { list -> _uiState.update { it.copy(areas = list) } }
+            // Both requests in parallel (no waterfall).
+            val (areas, stats) = coroutineScope {
+                val a = async { repository.getAreas() }
+                val s = async { repository.getAreaStats() }
+                a.await() to s.await()
+            }
+            areas.onSuccess { list -> _uiState.update { it.copy(areas = list) } }
                 .onFailure { messages.show("Couldn't load areas") }
-            repository.getAreaStats()
-                .onSuccess { stats -> _uiState.update { it.copy(stats = stats) } }
+            stats.onSuccess { value -> _uiState.update { it.copy(stats = value) } }
             _uiState.update { it.copy(isLoading = false) }
         }
     }
 
     fun verifyKeyRing(keyRingId: String) {
         val s = _uiState.value
-        if (keyRingId in s.busyIds) return
+        if (keyRingId in s.verifyingRingIds) return
         val tag = s.areas.flatMap { it.keyRings }.firstOrNull { it.id == keyRingId }?.nfcTag
         viewModelScope.launch {
-            _uiState.update { it.copy(busyIds = it.busyIds + keyRingId) }
+            _uiState.update { it.copy(verifyingRingIds = it.verifyingRingIds + keyRingId) }
             repository.verifyKeyRing(keyRingId, tag)
                 .onSuccess { res ->
                     if (res.verified) {
@@ -75,22 +84,22 @@ class AreasViewModel(
                     }
                 }
                 .onFailure { messages.show("Verification failed") }
-            _uiState.update { it.copy(busyIds = it.busyIds - keyRingId) }
+            _uiState.update { it.copy(verifyingRingIds = it.verifyingRingIds - keyRingId) }
         }
     }
 
     fun logAudit(areaId: String) {
         val s = _uiState.value
-        if (areaId in s.busyIds || areaId in s.auditedAreaIds) return
+        if (areaId in s.auditingAreaIds || areaId in s.auditedAreaIds) return
         viewModelScope.launch {
-            _uiState.update { it.copy(busyIds = it.busyIds + areaId) }
+            _uiState.update { it.copy(auditingAreaIds = it.auditingAreaIds + areaId) }
             repository.logAudit(areaId)
                 .onSuccess {
                     _uiState.update { it.copy(auditedAreaIds = it.auditedAreaIds + areaId) }
                     messages.show("Custodial audit logged")
                 }
                 .onFailure { messages.show("Audit failed, try again") }
-            _uiState.update { it.copy(busyIds = it.busyIds - areaId) }
+            _uiState.update { it.copy(auditingAreaIds = it.auditingAreaIds - areaId) }
         }
     }
 }
