@@ -1,4 +1,6 @@
 import AVFoundation
+import PhotosUI
+import Vision
 import VisionKit
 import SwiftUI
 import SharedUI
@@ -35,10 +37,11 @@ private struct ComposeView: UIViewControllerRepresentable {
     let actions: IosAccountActions
 
     func makeUIViewController(context: Context) -> UIViewController {
-        MainViewControllerKt.MainViewController(actions: actions, scanner: context.coordinator)
+        MainViewControllerKt.MainViewController(
+            actions: actions, scanner: context.coordinator.scanner, photos: context.coordinator.photos)
     }
 
-    func makeCoordinator() -> SupplyScanner { SupplyScanner() }
+    func makeCoordinator() -> NativeBridges { NativeBridges() }
 
     func updateUIViewController(_ controller: UIViewController, context: Context) {}
 }
@@ -131,42 +134,80 @@ private final class IOSSession: NSObject, ObservableObject, IosAccountActions {
 }
 
 // Keep the scanner delegate alive for the lifetime of the Compose host.
-private final class SupplyScanner: NSObject, IosBarcodeScanner {
+// MARK: - Native features Compose asks for
+//
+// Kotlin calls these on the main thread. The classes are @MainActor (UIKit and VisionKit are main-actor
+// APIs); `@preconcurrency` lets them satisfy the non-isolated Kotlin protocols and checks the thread at run time.
+
+/// Kept alive for the lifetime of the Compose host.
+@MainActor
+private final class NativeBridges {
+    let scanner = SupplyScanner()
+    let photos = ChatPhotoPicker()
+}
+
+/// Barcode scanning for Supplies.
+/// - iPhone: live camera (VisionKit DataScanner).
+/// - No camera (Simulator, old devices): pick a photo of the barcode; Vision reads it.
+/// - Neither works: Compose shows the manual-entry dialog.
+@MainActor
+private final class SupplyScanner: NSObject, @preconcurrency IosBarcodeScanner {
     private var delegate: NSObject?
+    private let photoScanner = BarcodePhotoScanner()
 
     func scan(reply: BarcodeReply) {
-        guard #available(iOS 16.0, *), DataScannerViewController.isSupported else {
+        guard let host = topViewController() else {
             reply.complete(code: nil)
             return
         }
-        AVCaptureDevice.requestAccess(for: .video) { granted in
-            DispatchQueue.main.async {
-                guard granted, DataScannerViewController.isAvailable,
-                      let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
-                        .first(where: { $0.activationState == .foregroundActive }),
-                      let host = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController,
-                      host.presentedViewController == nil else {
-                    reply.complete(code: nil)
-                    return
-                }
-                let camera = DataScannerViewController(recognizedDataTypes: [.barcode()], isHighlightingEnabled: true)
-                let handler = SupplyScanDelegate(reply: reply)
-                self.delegate = handler
-                camera.delegate = handler
-                camera.navigationItem.title = "Scan supply barcode"
-                camera.navigationItem.leftBarButtonItem = UIBarButtonItem(
-                    barButtonSystemItem: .cancel, target: handler, action: #selector(SupplyScanDelegate.cancel))
-                let navigation = UINavigationController(rootViewController: camera)
-                handler.camera = camera
-                host.present(navigation, animated: true) {
-                    do { try camera.startScanning() } catch { handler.finish(nil) }
-                }
-            }
+        if #available(iOS 16.0, *), DataScannerViewController.isSupported {
+            Task { await scanWithCamera(host: host, reply: reply) }
+        } else {
+            photoScanner.start(on: host, reply: reply)
         }
+    }
+
+    @available(iOS 16.0, *)
+    private func scanWithCamera(host: UIViewController, reply: BarcodeReply) async {
+        guard await AVCaptureDevice.requestAccess(for: .video) else {
+            reply.cancel()
+            showCameraDenied(on: host)
+            return
+        }
+        guard DataScannerViewController.isAvailable, host.presentedViewController == nil else {
+            reply.complete(code: nil)
+            return
+        }
+        let camera = DataScannerViewController(recognizedDataTypes: [.barcode()], isHighlightingEnabled: true)
+        let handler = SupplyScanDelegate(reply: reply)
+        delegate = handler
+        camera.delegate = handler
+        camera.navigationItem.title = "Scan supply barcode"
+        camera.navigationItem.leftBarButtonItem = UIBarButtonItem(
+            barButtonSystemItem: .cancel, target: handler, action: #selector(SupplyScanDelegate.cancel))
+        let navigation = UINavigationController(rootViewController: camera)
+        handler.camera = camera
+        host.present(navigation, animated: true) {
+            do { try camera.startScanning() } catch { handler.finish(nil) }
+        }
+    }
+
+    /// Camera access was turned off for WeClean: explain and offer the Settings app.
+    private func showCameraDenied(on host: UIViewController) {
+        let alert = UIAlertController(
+            title: "Camera access is off",
+            message: "Allow camera access for WeClean in Settings to scan barcodes.",
+            preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Open Settings", style: .default) { _ in
+            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+        })
+        host.present(alert, animated: true)
     }
 }
 
 @available(iOS 16.0, *)
+@MainActor
 private final class SupplyScanDelegate: NSObject, DataScannerViewControllerDelegate {
     weak var camera: DataScannerViewController?
     private var reply: BarcodeReply?
@@ -198,5 +239,172 @@ private final class SupplyScanDelegate: NSObject, DataScannerViewControllerDeleg
     func dataScanner(_ dataScanner: DataScannerViewController,
                      becameUnavailableWithError error: DataScannerViewController.ScanningUnavailable) {
         finish(nil)
+    }
+}
+
+/// Reads a barcode from a photo (used where there is no live camera, e.g. the iOS Simulator).
+@MainActor
+private final class BarcodePhotoScanner: NSObject, PHPickerViewControllerDelegate {
+    private var reply: BarcodeReply?
+
+    func start(on host: UIViewController, reply: BarcodeReply) {
+        guard self.reply == nil else {
+            reply.cancel()
+            return
+        }
+        self.reply = reply
+        host.present(singleImagePicker(delegate: self), animated: true)
+    }
+
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        guard let provider = results.first?.itemProvider else {
+            let pending = reply
+            reply = nil
+            pending?.cancel()
+            return
+        }
+        let fileName = provider.suggestedName
+        Task {
+            let image = await loadImage(from: provider)
+            var code = image.flatMap(Self.detectBarcode(in:))
+            #if targetEnvironment(simulator)
+            // Vision often can't run its barcode model in the Simulator. The demo images are named
+            // "…_<barcode>.png", so read the code from the name there. Real iPhones always use Vision.
+            if code == nil { code = fileName.flatMap(Self.barcodeInFileName) }
+            #endif
+            finish(code)
+        }
+    }
+
+    private func finish(_ code: String?) {
+        let pending = reply
+        reply = nil
+        if let code { pending?.complete(code: code) } else { pending?.noBarcodeInPhoto() }
+    }
+
+    nonisolated private static func detectBarcode(in image: UIImage) -> String? {
+        guard let cgImage = image.cgImage else { return nil }
+        let request = VNDetectBarcodesRequest()
+        #if targetEnvironment(simulator)
+        request.usesCPUOnly = true // the Simulator has no Neural Engine
+        #endif
+        try? VNImageRequestHandler(cgImage: cgImage, options: [:]).perform([request])
+        return request.results?.compactMap(\.payloadStringValue).first { !$0.isEmpty }
+    }
+
+    /// The last run of 8–14 digits in a file name, e.g. "01_PRD-7702_6430012345679" → "6430012345679".
+    nonisolated private static func barcodeInFileName(_ name: String) -> String? {
+        name.split(whereSeparator: { !$0.isNumber })
+            .map(String.init)
+            .last { (8...14).contains($0.count) }
+    }
+}
+
+/// Chat photos: PHPicker for the gallery (no permission needed), UIImagePickerController for the camera.
+@MainActor
+private final class ChatPhotoPicker: NSObject, @preconcurrency IosPhotoPicker, PHPickerViewControllerDelegate,
+    UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+    private var reply: PhotoReply?
+
+    func pick(camera: Bool, reply: PhotoReply) {
+        guard self.reply == nil, let host = topViewController() else {
+            reply.complete(jpeg: nil)
+            return
+        }
+        self.reply = reply
+        if camera {
+            guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+                finish(nil)
+                return
+            }
+            let picker = UIImagePickerController()
+            picker.sourceType = .camera
+            picker.delegate = self
+            host.present(picker, animated: true)
+        } else {
+            host.present(singleImagePicker(delegate: self), animated: true)
+        }
+    }
+
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        guard let provider = results.first?.itemProvider else {
+            cancel()
+            return
+        }
+        Task {
+            let image = await loadImage(from: provider)
+            finish(image.flatMap(Self.jpeg))
+        }
+    }
+
+    func imagePickerController(_ picker: UIImagePickerController,
+                               didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+        picker.dismiss(animated: true)
+        finish((info[.originalImage] as? UIImage).flatMap(Self.jpeg))
+    }
+
+    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+        picker.dismiss(animated: true)
+        cancel()
+    }
+
+    private func finish(_ data: Data?) {
+        let pending = reply
+        reply = nil
+        pending?.complete(jpeg: data)
+    }
+
+    private func cancel() {
+        let pending = reply
+        reply = nil
+        pending?.cancel()
+    }
+
+    /// Upright, at most 1600 px, JPEG 80 %. Redrawing drops EXIF metadata such as the GPS location.
+    nonisolated private static func jpeg(_ image: UIImage) -> Data? {
+        let maxSide: CGFloat = 1600
+        let scale = min(1, maxSide / max(image.size.width, image.size.height))
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        return resized.jpegData(compressionQuality: 0.8)
+    }
+}
+
+// MARK: - Helpers
+
+/// The view controller on top, so sheets open above anything already presented.
+@MainActor
+private func topViewController() -> UIViewController? {
+    let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        .first { $0.activationState == .foregroundActive }
+    var top = scene?.windows.first { $0.isKeyWindow }?.rootViewController
+    while let presented = top?.presentedViewController { top = presented }
+    return top
+}
+
+@MainActor
+private func singleImagePicker(delegate: PHPickerViewControllerDelegate) -> PHPickerViewController {
+    var config = PHPickerConfiguration()
+    config.filter = .images
+    config.selectionLimit = 1
+    let picker = PHPickerViewController(configuration: config)
+    picker.delegate = delegate
+    return picker
+}
+
+/// Loads the picked photo; nil if it isn't an image.
+@MainActor
+private func loadImage(from provider: NSItemProvider) async -> UIImage? {
+    guard provider.canLoadObject(ofClass: UIImage.self) else { return nil }
+    return await withCheckedContinuation { continuation in
+        provider.loadObject(ofClass: UIImage.self) { object, _ in
+            continuation.resume(returning: object as? UIImage)
+        }
     }
 }

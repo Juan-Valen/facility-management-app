@@ -56,7 +56,12 @@ object Endpoints {
     const val CHAT_ME = "chat/me"                                         // GET
     const val CHAT_CONTACTS = "chat/contacts"                             // GET
     const val CHAT_CONVERSATIONS = "chat/conversations"                   // GET, POST
-    fun chatMessages(conversationId: String) = "chat/conversations/${conversationId.path()}/messages" // GET ?after=, POST
+    fun chatMessages(conversationId: String) = "chat/conversations/${conversationId.path()}/messages" // GET ?after= | ?before=&limit=, POST
+    fun chatMessage(conversationId: String, messageId: String) =
+        "chat/conversations/${conversationId.path()}/messages/${messageId.path()}"                    // DELETE
+    fun chatImages(conversationId: String) = "chat/conversations/${conversationId.path()}/images"   // POST image/jpeg
+    fun chatImage(conversationId: String, imageId: String) =
+        "chat/conversations/${conversationId.path()}/images/${imageId.path()}"                        // GET → image/jpeg
     fun chatRead(conversationId: String) = "chat/conversations/${conversationId.path()}/read"         // POST
 
     private fun String.path(): String = encodeURLPathPart()

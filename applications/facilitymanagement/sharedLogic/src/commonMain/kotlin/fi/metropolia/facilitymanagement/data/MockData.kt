@@ -42,14 +42,14 @@ object MockData {
 
     // Covers every stock state: In Stock, Low Stock (< 10), Out of Stock (0).
     val products = listOf(
-        Product("PRD-7702", "6430012345678", "ViroGuard Broad-Spectrum Disinfectant", "Hospital-Grade Disinfectant & Virucide Spray | 1L RTU", 18, "Ready-to-use virucidal spray. Contact time 60 s. Store below 25 °C."),
-        Product("PRD-7703", "6430012345685", "ViroGuard Broad-Spectrum Surface Disinfectant", "Hospital-Grade Disinfectant Solution | 1L RTU Trigger Spray", 18, "Surface disinfectant for non-porous surfaces. Contact time 2 min."),
-        Product("PRD-3190", "6430098765432", "OxyBright Enzyme Deep Cleaner", "Heavy-Duty Multi-Surface Floor Concentrate (5 Gal)", 6, "Dilute 1:64 for daily use, 1:32 for heavy soil."),
-        Product("PRD-1105", "6430011112222", "NitriSafe Nitrile Gloves (M)", "Powder-Free Examination Gloves | Box of 100", 120, "EN 455 certified. Single use."),
-        Product("PRD-2240", "6430033334444", "CrystalView Glass Cleaner", "Streak-Free Glass & Mirror Cleaner | 750ml", 45, "Spray and wipe with microfiber cloth."),
-        Product("PRD-4410", "6430055556666", "FlexiMop Microfiber Mop Head", "Reusable Flat Mop Pad | 40cm", 0, "Machine washable up to 95 °C. Restock pending."),
-        Product("PRD-5021", "6430077778888", "HeavyDuty Waste Bags 125L", "Black Polyethylene Bin Liners | Roll of 25", 9, "Tear-resistant, 40 µm."),
-        Product("PRD-6300", "6430099990000", "PureHands Alcohol Sanitizer", "70% Ethanol Hand Rub Gel | 500ml Pump", 40, "Dermatologically tested."),
+        Product("PRD-7702", "6430012345679", "ViroGuard Broad-Spectrum Disinfectant", "Hospital-Grade Disinfectant & Virucide Spray | 1L RTU", 18, "Ready-to-use virucidal spray. Contact time 60 s. Store below 25 °C."),
+        Product("PRD-7703", "6430012345686", "ViroGuard Broad-Spectrum Surface Disinfectant", "Hospital-Grade Disinfectant Solution | 1L RTU Trigger Spray", 18, "Surface disinfectant for non-porous surfaces. Contact time 2 min."),
+        Product("PRD-3190", "6430098765439", "OxyBright Enzyme Deep Cleaner", "Heavy-Duty Multi-Surface Floor Concentrate (5 Gal)", 6, "Dilute 1:64 for daily use, 1:32 for heavy soil."),
+        Product("PRD-1105", "6430011112227", "NitriSafe Nitrile Gloves (M)", "Powder-Free Examination Gloves | Box of 100", 120, "EN 455 certified. Single use."),
+        Product("PRD-2240", "6430033334447", "CrystalView Glass Cleaner", "Streak-Free Glass & Mirror Cleaner | 750ml", 45, "Spray and wipe with microfiber cloth."),
+        Product("PRD-4410", "6430055556667", "FlexiMop Microfiber Mop Head", "Reusable Flat Mop Pad | 40cm", 0, "Machine washable up to 95 °C. Restock pending."),
+        Product("PRD-5021", "6430077778887", "HeavyDuty Waste Bags 125L", "Black Polyethylene Bin Liners | Roll of 25", 9, "Tear-resistant, 40 µm."),
+        Product("PRD-6300", "6430099990007", "PureHands Alcohol Sanitizer", "70% Ethanol Hand Rub Gel | 500ml Pump", 40, "Dermatologically tested."),
     )
 
     val areaStats = AreaStats(activeZones = 14, chemicals = 32, keysOut = 28)

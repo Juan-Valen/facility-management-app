@@ -81,6 +81,7 @@ Stack: Android → Retrofit 3.0.0 + OkHttp 5.5.1 · iOS → Ktor 3.6.1 (Darwin) 
 | 4 | GET | `products?query=&status=` | Supplies: list, search, stock filter | `getProducts()` |
 | 5 | GET | `products/{id}` | (future detail) | `getProduct()` |
 | 6 | GET | `products/barcode/{barcode}` | Supplies: barcode scan | `getProductByBarcode()` |
+| 6b | POST | `products` | Supplies: add a scanned product that isn't in WeClean | `createProduct()` |
 | 7 | GET | `cart` | Supplies badge, Cart screen | `getCart()` |
 | 8 | POST | `cart/items` | Supplies: Add to Cart | `addToCart()` |
 | 9 | PUT | `cart/items/{productId}` | Cart / product stepper (−/+) | `setCartQuantity()` |
@@ -147,7 +148,7 @@ Both parameters are optional; the client leaves out empty ones.
 - `status`: `InStock` (stock ≥ 10), `LowStock` (1–9) or `OutOfStock` (0).
 ```json
 [
-  { "id": "PRD-7702", "barcode": "6430012345678", "name": "ViroGuard Broad-Spectrum Disinfectant",
+  { "id": "PRD-7702", "barcode": "6430012345679", "name": "ViroGuard Broad-Spectrum Disinfectant",
     "description": "Hospital-Grade Disinfectant & Virucide Spray | 1L RTU",
     "stock": 18, "details": "Contact time 60 s.", "imageUrl": null }
 ]
@@ -163,13 +164,19 @@ Both parameters are optional; the client leaves out empty ones.
 | imageUrl | string? | Not rendered yet |
 
 ### 5. `GET /products/{id}` · 6. `GET /products/barcode/{barcode}`
-Response: a single `Product`. `404` if unknown (the app shows "No product found for …").
+Response: a single `Product`. `404` if unknown: the app then offers *Scan again*, *Search by name* and *Add product*. Any other error shows "Couldn't look up the barcode".
+
+**Barcode format:** the app sends barcodes normalised: digits only (spaces and dashes removed), and a 12-digit UPC-A gets a leading `0` (= the same product as its 13-digit EAN-13). Store barcodes the same way (13 digits for EAN-13/UPC-A, 8 for EAN-8) so they match.
+
+### 6b. `POST /products`
+Body: `{ "barcode": "0905041769960", "name": "Floor Polish", "description": "1L bottle", "stock": 12 }`
+Response: `201` + the new `Product`. `400` if name or barcode is empty or stock < 0, `409` if the barcode already exists. Only managers may add products (`403` otherwise).
 
 ### Cart (#7–#12)
 The cart is stored on the server per user (identified by the token). Every cart endpoint except checkout returns the **full updated cart**:
 ```json
 { "items": [
-    { "product": { "id": "PRD-7702", "barcode": "6430012345678", "name": "ViroGuard ...",
+    { "product": { "id": "PRD-7702", "barcode": "6430012345679", "name": "ViroGuard ...",
                    "description": "...", "stock": 18 }, "quantity": 2 }
 ] }
 ```
@@ -267,7 +274,7 @@ No body → returns the updated `KeyItem` with `checkedOutBy: null`.
 
 ---
 
-### Chat (#21–#26)
+### Chat (#21–#29)
 
 In-app chat between roles (Manager, Supervisor, Worker), one-to-one, WhatsApp-style.
 - **Updates:** the app polls. The open chat is fetched every 3 s with `?after=<cursor>`, and the chat list every 10 s while the Chats tab is visible. A WebSocket can replace polling later without changing these endpoints.
@@ -279,9 +286,14 @@ In-app chat between roles (Manager, Supervisor, Worker), one-to-one, WhatsApp-st
 | 22 | GET | `chat/contacts` | – | `ChatUser[]`: people the user may chat with (the server applies role rules) |
 | 23 | GET | `chat/conversations` | – | `Conversation[]`, newest activity first |
 | 24 | POST | `chat/conversations` | `{ "participantId": "u-sarah" }` | `Conversation`: the existing 1:1 conversation, or a new one |
-| 25 | GET | `chat/conversations/{id}/messages?after=<millis>` | – | `ChatMessage[]`, oldest first. With `after`, only messages whose `updatedAt > after` |
-| 25 | POST | `chat/conversations/{id}/messages` | `{ "text": "...", "clientId": "local-…" }` | `ChatMessage` (`201`) |
+| 25 | GET | `chat/conversations/{id}/messages` | – | `ChatMessage[]`, oldest first: the newest **30** messages |
+| 25 | GET | `chat/conversations/{id}/messages?after=<millis>` | – | Only messages whose `updatedAt > after` (new, status changed or deleted) |
+| 25 | GET | `chat/conversations/{id}/messages?before=<millis>&limit=30` | – | Up to `limit` (max 100) messages with `sentAt < before`, oldest first. Fewer than `limit` = start of the chat |
+| 25 | POST | `chat/conversations/{id}/messages` | `{ "text": "...", "clientId": "local-…", "replyToId": "m40", "imageId": "img7" }` | `ChatMessage` (`201`). `replyToId` and `imageId` are optional; with `imageId`, `text` is a caption and may be empty |
 | 26 | POST | `chat/conversations/{id}/read` | – | `204`: marks the other person's messages as Read |
+| 27 | DELETE | `chat/conversations/{id}/messages/{messageId}` | – | `ChatMessage` with `deleted: true`, `text: ""` and `imageId: null` (delete for everyone). Own messages only (`403` otherwise) |
+| 28 | POST | `chat/conversations/{id}/images` | raw JPEG, `Content-Type: image/jpeg`, max 5 MB | `201 { "imageId": "img7" }`. Then send it with #25 |
+| 29 | GET | `chat/conversations/{id}/images/{imageId}` | – | the JPEG (`Content-Type: image/jpeg`) |
 
 ```jsonc
 // ChatUser   (role: "Manager" | "Supervisor" | "Worker")
@@ -289,7 +301,8 @@ In-app chat between roles (Manager, Supervisor, Worker), one-to-one, WhatsApp-st
 
 // ChatMessage   (status: "Sent" | "Delivered" | "Read")
 { "id": "m42", "conversationId": "c-sarah", "senderId": "me", "text": "Are you on site?",
-  "sentAt": 1795660000000, "status": "Delivered", "clientId": "local-1795660000000-1", "updatedAt": 1795660000500 }
+  "sentAt": 1795660000000, "status": "Delivered", "clientId": "local-1795660000000-1", "updatedAt": 1795660000500,
+  "replyToId": "m40", "deleted": false, "imageId": null }
 
 // Conversation
 { "id": "c-sarah", "participant": { ...ChatUser }, "lastMessage": { ...ChatMessage },
@@ -297,21 +310,15 @@ In-app chat between roles (Manager, Supervisor, Worker), one-to-one, WhatsApp-st
 ```
 
 Server rules:
-- **`updatedAt`:** set it whenever a message is created **or** its status changes. The app uses it as the polling cursor, so status changes (✓ → ✓✓ → blue ✓✓) also reach the sender.
+- **`updatedAt`:** set it whenever a message is created, its status changes **or** it is deleted. The app uses it as the polling cursor, so status changes (✓ → ✓✓ → blue ✓✓) also reach the sender.
 - **`clientId`:** if the same `clientId` is sent twice for a conversation (a retry), return the stored message instead of creating a duplicate. Echo `clientId` in the response.
 - **Status:** a message starts as **Sent**. It becomes **Delivered** when the recipient's app fetches it, and **Read** after `POST …/read`.
 - **Who can chat with whom:** for example, Managers with everyone, and Workers with Managers and Supervisors. Return `403` if the user isn't allowed to chat with `participantId`, or isn't part of the conversation.
-- **Validation:** text must be 1–2000 characters after trimming (`400` otherwise).
+- **Validation:** text must be 1–2000 characters after trimming (`400` otherwise). `replyToId` must be a message in the same conversation (`400` otherwise).
+- **Photos:** the app sends JPEGs of at most 1600 px with metadata removed. The server must still check the size (`413` over 5 MB) and that the bytes really are a JPEG (`415` otherwise, check the `FF D8 FF` start). Only members of the conversation may upload or download its photos (`403`). An `imageId` can be used in one message only, in the conversation it was uploaded to (`400` otherwise).
+- **Delete:** keep the row (so replies still point to it), set `deleted = true`, empty the text and bump `updatedAt`. Return deleted messages in every list with `text: ""`.
 
-Suggested tables:
-
-```sql
-conversations         (id PK, created_at)
-conversation_members  (conversation_id FK, user_id FK, last_read_at, PK(conversation_id, user_id))
-messages              (id PK, conversation_id FK, sender_id FK users, text, client_id, status,
-                       sent_at, updated_at, UNIQUE(conversation_id, sender_id, client_id))
--- index: messages(conversation_id, updated_at)
-```
+Database: see [`CHAT_DATABASE.md`](CHAT_DATABASE.md) (tables added to Juan's `init.sql`).
 
 ## 4. Suggested database schema
 
@@ -340,7 +347,7 @@ Mapping notes:
 ```bash
 # Quick check (backend running)
 curl "http://localhost:8080/api/shifts?from=2026-11-16&to=2026-11-22"
-curl http://localhost:8080/api/products/barcode/6430012345678
+curl http://localhost:8080/api/products/barcode/6430012345679
 
 # Client tests
 cd applications/facilitymanagement

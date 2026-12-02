@@ -1,5 +1,7 @@
 package fi.metropolia.facilitymanagement.data.repository
 
+import fi.metropolia.facilitymanagement.data.Barcodes
+import fi.metropolia.facilitymanagement.data.Product
 import fi.metropolia.facilitymanagement.data.StockStatus
 import fi.metropolia.facilitymanagement.data.remote.AddToCartRequest
 import fi.metropolia.facilitymanagement.data.remote.AuditRequest
@@ -7,6 +9,7 @@ import fi.metropolia.facilitymanagement.data.remote.KeyCheckoutRequest
 import fi.metropolia.facilitymanagement.data.remote.KeyVerifyRequest
 import fi.metropolia.facilitymanagement.data.remote.LoginRequest
 import fi.metropolia.facilitymanagement.data.remote.LoginResponse
+import fi.metropolia.facilitymanagement.data.remote.NewProductRequest
 import fi.metropolia.facilitymanagement.data.remote.Session
 import fi.metropolia.facilitymanagement.data.remote.SetQuantityRequest
 import fi.metropolia.facilitymanagement.data.remote.retrofit.RetrofitClient
@@ -30,7 +33,10 @@ class RetrofitRepository(private val service: WeCleanService = RetrofitClient.cr
 
     override suspend fun searchProducts(query: String, status: StockStatus?) =
         call { service.getProducts(query.trim().ifEmpty { null }, status?.name) }
-    override suspend fun findProductByBarcode(barcode: String) = call { service.getProductByBarcode(barcode.trim()) }
+    override suspend fun findProductByBarcode(barcode: String): Result<Product?> =
+        call<Product?> { service.getProductByBarcode(Barcodes.normalize(barcode)) }
+            .recoverCatching { e -> if (e is ApiHttpException && e.code == 404) null else throw e }
+    override suspend fun createProduct(request: NewProductRequest) = call { service.createProduct(request) }
 
     override suspend fun getCart() = call { service.getCart() }
     override suspend fun addToCart(productId: String, quantity: Int) =

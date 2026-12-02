@@ -130,6 +130,9 @@ class WeCleanApi(private val client: HttpClient = createHttpClient()) {
     suspend fun getProductByBarcode(barcode: String): Product =
         client.get(Endpoints.productByBarcode(barcode)).body()
 
+    suspend fun createProduct(request: NewProductRequest): Product =
+        client.post(Endpoints.PRODUCTS) { setBody(request) }.body()
+
     // Cart
     suspend fun getCart(): Cart = client.get(Endpoints.CART).body()
 
@@ -181,6 +184,28 @@ class WeCleanApi(private val client: HttpClient = createHttpClient()) {
         client.get(Endpoints.chatMessages(conversationId)) {
             if (afterMillis != null) parameter("after", afterMillis)
         }.body()
+
+    /** Up to [limit] messages sent before [beforeMillis], oldest first (scrolling back in history). */
+    suspend fun getOlderMessages(conversationId: String, beforeMillis: Long, limit: Int): List<ChatMessage> =
+        client.get(Endpoints.chatMessages(conversationId)) {
+            parameter("before", beforeMillis)
+            parameter("limit", limit)
+        }.body()
+
+    /** Deletes one of your own messages for everyone; returns the tombstone (`deleted = true`). */
+    suspend fun deleteMessage(conversationId: String, messageId: String): ChatMessage =
+        client.delete(Endpoints.chatMessage(conversationId, messageId)).body()
+
+    /** Uploads a JPEG for this conversation; send it with `SendMessageRequest.imageId`. */
+    suspend fun uploadImage(conversationId: String, jpeg: ByteArray): UploadImageResponse =
+        client.post(Endpoints.chatImages(conversationId)) {
+            contentType(ContentType.Image.JPEG)
+            setBody(jpeg)
+        }.body()
+
+    /** Photo bytes (JPEG). Only members of the conversation may download it. */
+    suspend fun downloadImage(conversationId: String, imageId: String): ByteArray =
+        client.get(Endpoints.chatImage(conversationId, imageId)).body()
 
     suspend fun sendMessage(conversationId: String, request: SendMessageRequest): ChatMessage =
         client.post(Endpoints.chatMessages(conversationId)) { setBody(request) }.body()

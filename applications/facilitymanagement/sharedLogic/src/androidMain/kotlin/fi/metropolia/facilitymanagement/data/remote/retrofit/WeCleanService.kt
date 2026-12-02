@@ -19,10 +19,14 @@ import fi.metropolia.facilitymanagement.data.remote.KeyVerifyRequest
 import fi.metropolia.facilitymanagement.data.remote.KeyVerifyResponse
 import fi.metropolia.facilitymanagement.data.remote.LoginRequest
 import fi.metropolia.facilitymanagement.data.remote.LoginResponse
+import fi.metropolia.facilitymanagement.data.remote.NewProductRequest
 import fi.metropolia.facilitymanagement.data.remote.SendMessageRequest
 import fi.metropolia.facilitymanagement.data.remote.SetQuantityRequest
 import fi.metropolia.facilitymanagement.data.remote.StartChatRequest
+import fi.metropolia.facilitymanagement.data.remote.UploadImageResponse
 import retrofit2.Response
+import okhttp3.RequestBody
+import okhttp3.ResponseBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
@@ -58,6 +62,9 @@ interface WeCleanService {
 
     @GET("products/barcode/{barcode}")
     suspend fun getProductByBarcode(@Path("barcode") barcode: String): Product
+
+    @POST(Endpoints.PRODUCTS)
+    suspend fun createProduct(@Body request: NewProductRequest): Product
 
     // Cart
     @GET(Endpoints.CART)
@@ -120,6 +127,24 @@ interface WeCleanService {
 
     @GET("chat/conversations/{id}/messages")
     suspend fun getMessages(@Path("id") conversationId: String, @Query("after") afterMillis: Long?): List<ChatMessage>
+
+    @GET("chat/conversations/{id}/messages")
+    suspend fun getOlderMessages(
+        @Path("id") conversationId: String,
+        @Query("before") beforeMillis: Long,
+        @Query("limit") limit: Int,
+    ): List<ChatMessage>
+
+    @DELETE("chat/conversations/{id}/messages/{messageId}")
+    suspend fun deleteMessage(@Path("id") conversationId: String, @Path("messageId") messageId: String): ChatMessage
+
+    /** Raw JPEG body (built-in RequestBody converter). */
+    @POST("chat/conversations/{id}/images")
+    suspend fun uploadImage(@Path("id") conversationId: String, @Body jpeg: RequestBody): UploadImageResponse
+
+    /** Not @Streaming: Retrofit buffers the body, so reading it later does no network I/O on the caller's thread. */
+    @GET("chat/conversations/{id}/images/{imageId}")
+    suspend fun downloadImage(@Path("id") conversationId: String, @Path("imageId") imageId: String): ResponseBody
 
     @POST("chat/conversations/{id}/messages")
     suspend fun sendMessage(@Path("id") conversationId: String, @Body request: SendMessageRequest): ChatMessage

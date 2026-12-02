@@ -12,6 +12,9 @@ import fi.metropolia.facilitymanagement.data.remote.StartChatRequest
 import fi.metropolia.facilitymanagement.data.remote.WeCleanApi
 import kotlin.coroutines.cancellation.CancellationException
 
+/** Messages per page: the newest page when a chat opens, then one page per "load older". */
+const val CHAT_PAGE_SIZE = 30
+
 /**
  * In-app chat between roles (manager ↔ workers). One-to-one conversations.
  * Real-time is done by polling [getMessages] with `after`; a WebSocket can replace it later
@@ -25,9 +28,27 @@ interface ChatRepository {
     suspend fun getConversations(): Result<List<Conversation>>
     /** Returns the existing conversation with [participantId] or creates it. */
     suspend fun startConversation(participantId: String): Result<Conversation>
-    /** Messages oldest first; with [afterMillis], only messages created or changed (updatedAt) after it. */
+    /**
+     * Messages oldest first. Without [afterMillis]: the newest page ([CHAT_PAGE_SIZE] on the server).
+     * With [afterMillis]: only messages created or changed (updatedAt) after it.
+     */
     suspend fun getMessages(conversationId: String, afterMillis: Long? = null): Result<List<ChatMessage>>
-    suspend fun sendMessage(conversationId: String, text: String, clientId: String): Result<ChatMessage>
+    /** Up to [limit] messages sent before [beforeMillis], oldest first. Fewer than [limit] = start of the chat. */
+    suspend fun getOlderMessages(conversationId: String, beforeMillis: Long, limit: Int = CHAT_PAGE_SIZE): Result<List<ChatMessage>>
+    /** [imageId] from [uploadImage]; with a photo, [text] is an optional caption. */
+    suspend fun sendMessage(
+        conversationId: String,
+        text: String,
+        clientId: String,
+        replyToId: String? = null,
+        imageId: String? = null,
+    ): Result<ChatMessage>
+    /** Uploads a JPEG (max [MAX_IMAGE_BYTES]) to the conversation and returns its imageId. */
+    suspend fun uploadImage(conversationId: String, jpeg: ByteArray): Result<String>
+    /** JPEG bytes of a photo in the conversation. */
+    suspend fun downloadImage(conversationId: String, imageId: String): Result<ByteArray>
+    /** Deletes one of your own messages for everyone; returns it with `deleted = true` and empty text. */
+    suspend fun deleteMessage(conversationId: String, messageId: String): Result<ChatMessage>
     /** Marks every message from the other participant as read. */
     suspend fun markRead(conversationId: String): Result<Unit>
 }
@@ -39,8 +60,16 @@ class RemoteChatRepository(private val api: WeCleanApi = WeCleanApi()) : ChatRep
     override suspend fun getConversations() = call { api.getConversations() }
     override suspend fun startConversation(participantId: String) = call { api.startConversation(StartChatRequest(participantId)) }
     override suspend fun getMessages(conversationId: String, afterMillis: Long?) = call { api.getMessages(conversationId, afterMillis) }
-    override suspend fun sendMessage(conversationId: String, text: String, clientId: String) =
-        call { api.sendMessage(conversationId, SendMessageRequest(text, clientId)) }
+    override suspend fun getOlderMessages(conversationId: String, beforeMillis: Long, limit: Int) =
+        call { api.getOlderMessages(conversationId, beforeMillis, limit) }
+    override suspend fun sendMessage(conversationId: String, text: String, clientId: String, replyToId: String?, imageId: String?) =
+        call { api.sendMessage(conversationId, SendMessageRequest(text, clientId, replyToId, imageId)) }
+    override suspend fun uploadImage(conversationId: String, jpeg: ByteArray) =
+        call { api.uploadImage(conversationId, jpeg).imageId }
+    override suspend fun downloadImage(conversationId: String, imageId: String) =
+        call { api.downloadImage(conversationId, imageId) }
+    override suspend fun deleteMessage(conversationId: String, messageId: String) =
+        call { api.deleteMessage(conversationId, messageId) }
     override suspend fun markRead(conversationId: String) = call { api.markRead(conversationId) }
 
     private inline fun <T> call(block: () -> T): Result<T> = try {
@@ -65,6 +94,7 @@ class DemoChatRepository(
     private val clock: () -> Long = ::currentTimeMillis,
     private val replyDelayMs: Long = 2_000,
     private val autoReply: Boolean = true,
+    private val pageSize: Int = CHAT_PAGE_SIZE,
 ) : ChatRepository {
 
     val me = ChatUser("me", "Tanvir Nibir", ChatRole.Manager, "Facility manager")
@@ -85,6 +115,7 @@ class DemoChatRepository(
     private data class Pending(val conversationId: String, val dueAt: Long, val text: String)
 
     private val conversations = linkedMapOf<String, String>()          // conversationId -> participantId
+    private val images = mutableMapOf<String, Pair<String, ByteArray>>() // imageId -> (conversationId, jpeg)
     private val messages = mutableMapOf<String, MutableList<ChatMessage>>()
     private val pending = mutableListOf<Pending>()
     private var seq = 0
@@ -94,7 +125,19 @@ class DemoChatRepository(
         val now = clock()
         val min = 60_000L
         val hour = 60 * min
-        seed("c-marcus", "u-marcus", listOf(
+        val day = 24 * hour
+        // Older history so "load older messages" has something to page through.
+        val history = listOf(
+            "u-marcus" to "Morning! Starting in Surgery Wing 3B.",
+            "me" to "Great, remember the deep clean in OR 2.",
+            "u-marcus" to "Will do.",
+            "u-marcus" to "OR 2 done. Floor is drying.",
+            "me" to "Thanks Marcus 👍",
+        )
+        val older = (1..9).flatMap { d ->
+            history.mapIndexed { i, (who, text) -> Triple(who, text, now - (d + 1) * day + i * 20 * min) }
+        }.sortedBy { it.third }
+        seed("c-marcus", "u-marcus", older + listOf(
             Triple("me", "Hi Marcus, is Surgery Wing 3B done?", now - 26 * hour),
             Triple("u-marcus", "Yes, finished at 14:30. All bins emptied.", now - 25 * hour),
             Triple("u-marcus", "We are almost out of ViroGuard spray.", now - 20 * min),
@@ -189,21 +232,65 @@ class DemoChatRepository(
         if (conversationId !in conversations) return fail("404 Unknown conversation")
         advance()
         val list = messages.getValue(conversationId)
-        return ok(if (afterMillis == null) list.toList() else list.filter { it.cursor > afterMillis })
+        return ok(if (afterMillis == null) list.takeLast(pageSize) else list.filter { it.cursor > afterMillis })
     }
 
-    override suspend fun sendMessage(conversationId: String, text: String, clientId: String): Result<ChatMessage> {
+    override suspend fun getOlderMessages(conversationId: String, beforeMillis: Long, limit: Int): Result<List<ChatMessage>> {
+        val list = messages[conversationId] ?: return fail("404 Unknown conversation")
+        return ok(list.filter { it.sentAt < beforeMillis }.takeLast(limit.coerceIn(1, 100)))
+    }
+
+    override suspend fun uploadImage(conversationId: String, jpeg: ByteArray): Result<String> {
+        if (conversationId !in conversations) return fail("404 Unknown conversation")
+        if (jpeg.isEmpty() || jpeg.size > MAX_IMAGE_BYTES) return fail("413 Image too large")
+        val id = "img${++seq}"
+        images[id] = conversationId to jpeg
+        return ok(id)
+    }
+
+    override suspend fun downloadImage(conversationId: String, imageId: String): Result<ByteArray> {
+        val (owner, jpeg) = images[imageId] ?: return fail("404 Unknown image")
+        if (owner != conversationId) return fail("403 Image belongs to another conversation")
+        return ok(jpeg)
+    }
+
+    override suspend fun sendMessage(
+        conversationId: String,
+        text: String,
+        clientId: String,
+        replyToId: String?,
+        imageId: String?,
+    ): Result<ChatMessage> {
         if (conversationId !in conversations) return fail("404 Unknown conversation")
         val trimmed = text.trim()
-        if (trimmed.isEmpty()) return fail("400 Empty message")
+        if (imageId != null && images[imageId]?.first != conversationId) return fail("400 Unknown imageId")
+        if (trimmed.isEmpty() && imageId == null) return fail("400 Empty message")
+        if (trimmed.length > MAX_MESSAGE_LENGTH) return fail("400 Message too long")
         val list = messages.getValue(conversationId)
+        if (replyToId != null && list.none { it.id == replyToId }) return fail("400 Unknown replyToId")
         // Idempotent: a retry with the same clientId returns the stored message.
         list.firstOrNull { it.clientId == clientId }?.let { return ok(it) }
         val now = clock()
-        val msg = ChatMessage("m${++seq}", conversationId, me.id, trimmed, now, MessageStatus.Sent, clientId, updatedAt = now)
+        val msg = ChatMessage(
+            "m${++seq}", conversationId, me.id, trimmed, now, MessageStatus.Sent, clientId,
+            updatedAt = now, replyToId = replyToId, imageId = imageId,
+        )
         list += msg
         if (autoReply) pending += Pending(conversationId, msg.sentAt + replyDelayMs, replies[replyIndex++ % replies.size])
         return ok(msg)
+    }
+
+    override suspend fun deleteMessage(conversationId: String, messageId: String): Result<ChatMessage> {
+        val list = messages[conversationId] ?: return fail("404 Unknown conversation")
+        val index = list.indexOfFirst { it.id == messageId }
+        if (index < 0) return fail("404 Unknown message")
+        val message = list[index]
+        if (message.senderId != me.id) return fail("403 You can only delete your own messages")
+        if (message.deleted) return ok(message)
+        message.imageId?.let(images::remove)
+        val tombstone = message.copy(text = "", deleted = true, imageId = null, updatedAt = clock())
+        list[index] = tombstone
+        return ok(tombstone)
     }
 
     override suspend fun markRead(conversationId: String): Result<Unit> {
@@ -218,6 +305,12 @@ class DemoChatRepository(
         return ok(Unit)
     }
 }
+
+/** Longest message the app sends; the server must enforce the same limit. */
+const val MAX_MESSAGE_LENGTH = 2_000
+
+/** Largest photo upload. The app sends JPEGs of at most 1600 px (usually 200–500 KB). */
+const val MAX_IMAGE_BYTES = 5 * 1024 * 1024
 
 object ChatServiceLocator {
     val repository: ChatRepository by lazy {

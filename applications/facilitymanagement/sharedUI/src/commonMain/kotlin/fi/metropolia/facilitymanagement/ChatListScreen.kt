@@ -32,6 +32,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,8 +54,27 @@ import fi.metropolia.facilitymanagement.data.Conversation
 @Composable
 internal fun ChatsScreen(vm: ChatViewModel) {
     val state by vm.uiState.collectAsState()
+    val images by vm.images.collectAsState()
     val open = state.openConversation
 
+    val threadActions = remember(vm) {
+        ThreadActions(
+            onDraftChange = vm::onDraftChange,
+            onSend = vm::send,
+            onQuickReply = vm::sendQuickReply,
+            onRetry = vm::retry,
+            onReply = vm::startReply,
+            onCancelReply = vm::cancelReply,
+            onDelete = vm::deleteMessage,
+            onCopied = vm::onMessageCopied,
+            onLoadOlder = vm::loadOlder,
+            onPhotoPicked = vm::onPhotoPicked,
+            onPhotoError = vm::onPhotoError,
+            onClearPhoto = vm::clearPendingPhoto,
+            onLoadImage = vm::loadImage,
+            onBack = vm::closeConversation,
+        )
+    }
     LifecycleResumeEffect(vm, open?.id, state.showContacts) {
         vm.setPolling(listVisible = open == null && !state.showContacts, threadId = open?.id)
         onPauseOrDispose { vm.setPolling(listVisible = false, threadId = null) }
@@ -62,17 +84,23 @@ internal fun ChatsScreen(vm: ChatViewModel) {
     PlatformBackHandler(enabled = open == null && state.showContacts) { vm.showContacts(false) }
 
     when {
-        open != null -> ChatThreadScreen(
-            conversation = open,
-            messages = state.openMessages,
-            myId = state.me?.id ?: "me",
-            now = state.now,
-            draft = state.draft,
-            onDraftChange = vm::onDraftChange,
-            onSend = vm::send,
-            onRetry = vm::retry,
-            onBack = vm::closeConversation,
-        )
+        open != null -> key(open.id) {
+            ChatThreadScreen(
+                conversation = open,
+                messages = state.openMessages,
+                myId = state.me?.id ?: "me",
+                now = state.now,
+                draft = state.draft,
+                replyTo = state.replyTo,
+                unreadMarker = state.openUnreadMarker,
+                quickReplies = state.quickReplies,
+                canLoadOlder = state.canLoadOlder,
+                isLoadingOlder = state.isLoadingOlder,
+                pendingPhoto = state.pendingPhoto,
+                images = images,
+                actions = threadActions,
+            )
+        }
         state.showContacts -> ChatContactsScreen(
             contacts = state.visibleContacts,
             totalContacts = state.contacts.size,
@@ -210,12 +238,18 @@ private fun ConversationRow(conv: Conversation, myId: String, now: Long, onClick
                 }
                 Spacer(Modifier.height(3.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (last != null && last.senderId == myId) {
+                    if (last != null && last.senderId == myId && !last.deleted) {
                         StatusTick(last.status, Modifier.size(16.dp))
                         Spacer(Modifier.width(3.dp))
                     }
                     Text(
-                        last?.text ?: "Tap to start chatting", color = WeColors.ChatMeta, fontSize = 14.sp,
+                        when {
+                            last == null -> "Tap to start chatting"
+                            last.deleted -> "🚫 $DELETED_TEXT"
+                            else -> last.previewText()
+                        },
+                        color = WeColors.ChatMeta, fontSize = 14.sp,
+                        fontStyle = if (last?.deleted == true) FontStyle.Italic else FontStyle.Normal,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                     )
                     if (conv.unreadCount > 0) {

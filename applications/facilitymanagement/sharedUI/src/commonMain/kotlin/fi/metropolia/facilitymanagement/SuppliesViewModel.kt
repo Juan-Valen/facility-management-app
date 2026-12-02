@@ -3,11 +3,13 @@ package fi.metropolia.facilitymanagement
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import fi.metropolia.facilitymanagement.data.Barcodes
 import fi.metropolia.facilitymanagement.data.Cart
 import fi.metropolia.facilitymanagement.data.CartItem
 import fi.metropolia.facilitymanagement.data.OrderSummary
 import fi.metropolia.facilitymanagement.data.Product
 import fi.metropolia.facilitymanagement.data.StockStatus
+import fi.metropolia.facilitymanagement.data.remote.NewProductRequest
 import fi.metropolia.facilitymanagement.data.repository.WeCleanRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -33,6 +35,9 @@ data class SuppliesUiState(
     val cart: Cart = Cart(),
     val cartBusy: Boolean = false,
     val orders: List<OrderSummary> = emptyList(),
+    /** A scanned barcode that matched no product; shows the "not found" sheet. */
+    val notFoundBarcode: String? = null,
+    val savingProduct: Boolean = false,
 ) {
     // Derived, never stored: always reflects the latest stock after refresh/checkout.
     val scannedProduct: Product? get() = scannedBarcode?.let { b -> products.firstOrNull { it.barcode == b } }
@@ -101,28 +106,70 @@ class SuppliesViewModel(
     }
 
     // Barcode
-    /** Called with the decoded value from a barcode scanner (or manual entry). */
+    /**
+     * Called with the decoded value from a barcode scanner. A match opens its details at once;
+     * an unknown code opens the "not found" sheet (search by name / add product / scan again).
+     */
     fun onBarcodeScanned(code: String) {
-        val trimmed = code.trim()
-        if (trimmed.isEmpty()) return
+        val normalized = Barcodes.normalize(code)
+        if (normalized.isEmpty()) return
         viewModelScope.launch {
-            repository.findProductByBarcode(trimmed)
+            repository.findProductByBarcode(normalized)
                 .onSuccess { p ->
-                    // Show the fresh product now, then reload the full list so later stock changes apply.
-                    _uiState.update { s ->
-                        val others = s.products.filterNot { it.id == p.id }
-                        s.copy(scannedBarcode = p.barcode, query = "", stockFilter = null, products = others + p)
+                    if (p == null) {
+                        _uiState.update { it.copy(scannedBarcode = null, notFoundBarcode = normalized) }
+                    } else {
+                        showScannedProduct(p)
                     }
-                    search(debounce = false)
                 }
-                .onFailure {
-                    _uiState.update { it.copy(scannedBarcode = null) }
-                    messages.show("No product found for $trimmed")
-                }
+                .onFailure { messages.show("Couldn't look up the barcode. Check your connection and try again.") }
         }
     }
 
+    /** The scanner couldn't read a code (no camera, no barcode in the photo, …). */
+    fun onScannerProblem(message: String) = messages.show(message)
+
     fun clearScan() = _uiState.update { it.copy(scannedBarcode = null) }
+
+    fun dismissNotFound() = _uiState.update { it.copy(notFoundBarcode = null) }
+
+    /** "Search by name" from the not-found sheet: close it and show the full list to search in. */
+    fun searchInsteadOfScan() {
+        _uiState.update { it.copy(notFoundBarcode = null, scannedBarcode = null, query = "", stockFilter = null) }
+        search(debounce = false)
+    }
+
+    /** Adds the not-found barcode as a new product, then shows it like a successful scan. */
+    fun createScannedProduct(name: String, description: String, stock: Int) {
+        val barcode = _uiState.value.notFoundBarcode ?: return
+        if (name.isBlank() || stock < 0 || _uiState.value.savingProduct) return
+        _uiState.update { it.copy(savingProduct = true) }
+        viewModelScope.launch {
+            try {
+                repository.createProduct(NewProductRequest(barcode, name.trim(), description.trim(), stock))
+                    .onSuccess { p ->
+                        _uiState.update { it.copy(notFoundBarcode = null) }
+                        messages.show("${p.name} added")
+                        showScannedProduct(p)
+                    }
+                    .onFailure { messages.show("Couldn't add the product") }
+            } finally {
+                _uiState.update { it.copy(savingProduct = false) }
+            }
+        }
+    }
+
+    /** Filters the list to [p] and opens its details; then reloads so later stock changes apply. */
+    private fun showScannedProduct(p: Product) {
+        _uiState.update { s ->
+            val others = s.products.filterNot { it.id == p.id }
+            s.copy(
+                scannedBarcode = p.barcode, detailsProductId = p.id, notFoundBarcode = null,
+                query = "", stockFilter = null, products = others + p,
+            )
+        }
+        search(debounce = false)
+    }
 
     fun showDetails(product: Product?) = _uiState.update { it.copy(detailsProductId = product?.id) }
 

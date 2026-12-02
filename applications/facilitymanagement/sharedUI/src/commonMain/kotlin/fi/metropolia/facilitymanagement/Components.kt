@@ -113,6 +113,8 @@ internal fun <T> SearchBar(
     selectedFilter: T? = null,
     onFilterSelected: (T?) -> Unit = {},
     placeholder: String = "Search",
+    /** Extra button before the filter, e.g. the barcode scanner on Supplies. */
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
@@ -144,8 +146,9 @@ internal fun <T> SearchBar(
                     Icon(Icons.Filled.Close, contentDescription = "Clear", tint = WeColors.Muted)
                 }
             }
+            trailing?.invoke()
             // No filter options → no filter button (a button that does nothing is confusing).
-            if (filterOptions.isEmpty() && query.isEmpty()) Spacer(Modifier.width(12.dp))
+            if (filterOptions.isEmpty() && query.isEmpty() && trailing == null) Spacer(Modifier.width(12.dp))
             if (filterOptions.isNotEmpty()) Box {
                 IconButton(onClick = { menuOpen = true }) {
                     Icon(
