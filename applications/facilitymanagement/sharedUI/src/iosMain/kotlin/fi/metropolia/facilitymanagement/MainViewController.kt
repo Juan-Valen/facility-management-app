@@ -38,8 +38,8 @@ fun startIosSession(id: String, name: String, actions: IosAccountActions) {
 
 fun endIosSession() = Session.clear()
 
-fun MainViewController(actions: IosAccountActions, scanner: IosBarcodeScanner) = ComposeUIViewController {
-    CompositionLocalProvider(LocalBarcodeScanner provides scanner) {
+fun MainViewController(actions: IosAccountActions, scanner: IosBarcodeScanner, photos: IosPhotoPicker) = ComposeUIViewController {
+    CompositionLocalProvider(LocalBarcodeScanner provides scanner, LocalPhotoPicker provides photos) {
         App(onSignOut = actions::signOut)
     }
 }

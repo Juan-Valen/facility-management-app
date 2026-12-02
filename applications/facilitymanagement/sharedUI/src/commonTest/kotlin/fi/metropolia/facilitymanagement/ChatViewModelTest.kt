@@ -187,10 +187,255 @@ class ChatViewModelTest {
         assertEquals(MessageStatus.Sent, sent.status)
         assertEquals(1, v.uiState.value.openMessages.count { it.text == "hello" })
     }
+
+    @Test
+    fun replyQuotesTheOriginalAndIsSentWithItsId() {
+        vm.openConversation("c-david")
+        val original = state.openMessages.last()
+        vm.startReply(original)
+        assertEquals(original.id, state.replyTo?.id)
+        vm.onDraftChange("Approved")
+        vm.send()
+        val sent = state.openMessages.last()
+        assertEquals(original.id, sent.replyToId)
+        assertNull(state.replyTo)
+        vm.startReply(original)
+        vm.cancelReply()
+        assertNull(state.replyTo)
+    }
+
+    @Test
+    fun cannotReplyToUnsentOrDeletedMessages() {
+        val flaky = FlakyChatRepository(DemoChatRepository(clock = { now }))
+        val v = ChatViewModel(flaky, bus, listPollMs = 0, threadPollMs = 0, clock = { now })
+        v.openConversation("c-sarah")
+        flaky.failSends = true
+        v.onDraftChange("hello")
+        v.send()
+        v.startReply(v.uiState.value.openMessages.last())
+        assertNull(v.uiState.value.replyTo)
+    }
+
+    @Test
+    fun quickReplySendsAtOnceAndKeepsTheDraft() {
+        vm.openConversation("c-sarah")
+        vm.onDraftChange("half typed")
+        vm.sendQuickReply(state.quickReplies.first())
+        assertEquals(state.quickReplies.first(), state.openMessages.last().text)
+        assertEquals("half typed", state.draft)
+        assertEquals("Approved ✅", quickRepliesFor(state.me?.role).first()) // manager set
+        assertEquals("On my way", quickRepliesFor(fi.metropolia.facilitymanagement.data.ChatRole.Worker).first())
+    }
+
+    @Test
+    fun deleteOwnMessageForEveryone() {
+        vm.openConversation("c-sarah")
+        val mine = state.openMessages.first { it.senderId == "me" }
+        vm.deleteMessage(mine)
+        val deleted = state.openMessages.first { it.id == mine.id }
+        assertTrue(deleted.deleted)
+        assertEquals("", deleted.text)
+        val theirs = state.openMessages.first { it.senderId != "me" }
+        vm.deleteMessage(theirs) // not allowed
+        assertTrue(!state.openMessages.first { it.id == theirs.id }.deleted)
+    }
+
+    @Test
+    fun deletedLastMessageUpdatesTheListPreview() {
+        vm.openConversation("c-sarah")
+        vm.onDraftChange("oops")
+        vm.send()
+        val last = state.openMessages.last()
+        vm.deleteMessage(last)
+        assertTrue(state.conversations.first { it.id == "c-sarah" }.lastMessage?.deleted == true)
+    }
+
+    @Test
+    fun failedDeleteIsRestored() {
+        val flaky = FlakyChatRepository(DemoChatRepository(clock = { now }))
+        val v = ChatViewModel(flaky, bus, listPollMs = 0, threadPollMs = 0, clock = { now })
+        v.openConversation("c-sarah")
+        val mine = v.uiState.value.openMessages.first { it.senderId == "me" }
+        flaky.failDeletes = true
+        v.deleteMessage(mine)
+        assertEquals(mine, v.uiState.value.openMessages.first { it.id == mine.id })
+        assertNotNull(bus.last)
+    }
+
+    @Test
+    fun failedMessageIsDeletedLocally() {
+        val flaky = FlakyChatRepository(DemoChatRepository(clock = { now }))
+        val v = ChatViewModel(flaky, bus, listPollMs = 0, threadPollMs = 0, clock = { now })
+        v.openConversation("c-sarah")
+        flaky.failSends = true
+        v.onDraftChange("lost")
+        v.send()
+        val failed = v.uiState.value.openMessages.last()
+        v.deleteMessage(failed)
+        assertTrue(v.uiState.value.openMessages.none { it.text == "lost" })
+    }
+
+    @Test
+    fun olderMessagesLoadPageByPageUntilTheStart() {
+        vm.openConversation("c-marcus")
+        assertEquals(30, state.openMessages.size) // newest page only
+        assertTrue(state.canLoadOlder)
+        val firstLoaded = state.openMessages.first().sentAt
+        vm.loadOlder()
+        assertEquals(48, state.openMessages.size) // 45 history + 3 recent
+        assertTrue(state.openMessages.first().sentAt < firstLoaded)
+        assertTrue(!state.canLoadOlder) // short page = start of the chat
+        assertEquals(state.openMessages.sortedBy { it.sentAt }, state.openMessages)
+    }
+
+    @Test
+    fun shortChatsNeedNoOlderPage() {
+        vm.openConversation("c-sarah")
+        assertTrue(!state.canLoadOlder)
+    }
+
+    @Test
+    fun unreadDividerMarksTheFirstUnreadMessageUntilYouAnswer() {
+        vm.openConversation("c-david")
+        val marker = assertNotNull(state.openUnreadMarker)
+        assertEquals(2, marker.count)
+        assertEquals(state.openMessages.first().id, marker.messageId)
+        vm.onDraftChange("Looking now")
+        vm.send()
+        assertNull(state.openUnreadMarker)
+        vm.closeConversation()
+        vm.openConversation("c-sarah")
+        assertNull(state.openUnreadMarker) // nothing unread there
+    }
+
+    @Test
+    fun draftIsCappedAtTheMaximumLength() {
+        vm.openConversation("c-sarah")
+        vm.onDraftChange("x".repeat(5_000))
+        assertEquals(2_000, state.draft.length)
+    }
+
+    private val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2, 3)
+
+    @Test
+    fun photoWaitsForCaptionThenIsUploadedAndSent() {
+        vm.openConversation("c-sarah")
+        vm.onPhotoPicked(jpeg)
+        assertNotNull(state.pendingPhoto)
+        vm.onDraftChange("Ward 2A done")
+        vm.send()
+        val sent = state.openMessages.last()
+        assertEquals("Ward 2A done", sent.text)
+        val imageId = assertNotNull(sent.imageId)
+        assertTrue(!imageId.startsWith(LOCAL_IMAGE_PREFIX)) // server id
+        assertNull(state.pendingPhoto)
+        assertEquals("", state.draft)
+        assertTrue(vm.images.value[imageId] is ImageLoad.Ready) // no re-download of our own photo
+        assertTrue(vm.images.value.keys.none { it.startsWith(LOCAL_IMAGE_PREFIX) })
+        assertEquals("📷 Ward 2A done", state.conversations.first().lastMessage?.previewText())
+    }
+
+    @Test
+    fun photoWithoutCaptionCanBeSent() {
+        vm.openConversation("c-sarah")
+        vm.onPhotoPicked(jpeg)
+        vm.send()
+        assertEquals("", state.openMessages.last().text)
+        assertNotNull(state.openMessages.last().imageId)
+        assertEquals("📷 Photo", state.openMessages.last().previewText())
+    }
+
+    @Test
+    fun removingThePendingPhoto() {
+        vm.openConversation("c-sarah")
+        vm.onPhotoPicked(jpeg)
+        vm.clearPendingPhoto()
+        assertNull(state.pendingPhoto)
+        vm.send() // nothing to send
+        assertTrue(state.openMessages.none { it.imageId != null })
+    }
+
+    @Test
+    fun tooLargePhotoIsRejected() {
+        vm.openConversation("c-sarah")
+        vm.onPhotoPicked(ByteArray(5 * 1024 * 1024 + 1))
+        assertNull(state.pendingPhoto)
+        assertNotNull(bus.last)
+    }
+
+    @Test
+    fun failedPhotoUploadCanBeRetriedAndUploadsOnlyOnce() {
+        val flaky = FlakyChatRepository(DemoChatRepository(clock = { now }))
+        val v = ChatViewModel(flaky, bus, listPollMs = 0, threadPollMs = 0, clock = { now })
+        v.openConversation("c-sarah")
+        flaky.failSends = true // upload works, message send fails
+        v.onPhotoPicked(jpeg)
+        v.send()
+        val failed = v.uiState.value.openMessages.last()
+        assertEquals(MessageStatus.Failed, failed.status)
+        assertTrue(v.images.value[failed.imageId] is ImageLoad.Ready) // still shown from the device
+        flaky.failSends = false
+        v.retry(failed)
+        assertEquals(MessageStatus.Sent, v.uiState.value.openMessages.last().status)
+        assertEquals(1, flaky.uploads)
+    }
+
+    @Test
+    fun failedUploadMarksTheMessageFailed() {
+        val flaky = FlakyChatRepository(DemoChatRepository(clock = { now }))
+        val v = ChatViewModel(flaky, bus, listPollMs = 0, threadPollMs = 0, clock = { now })
+        v.openConversation("c-sarah")
+        flaky.failUploads = true
+        v.onPhotoPicked(jpeg)
+        v.send()
+        assertEquals(MessageStatus.Failed, v.uiState.value.openMessages.last().status)
+        v.deleteMessage(v.uiState.value.openMessages.last())
+        assertTrue(v.uiState.value.openMessages.none { it.imageId != null })
+        assertTrue(v.images.value.isEmpty())
+    }
+
+    @Test
+    fun receivedPhotosAreDownloadedOnce() {
+        val demo = DemoChatRepository(clock = { now })
+        val v = ChatViewModel(demo, bus, listPollMs = 0, threadPollMs = 0, clock = { now })
+        v.openConversation("c-sarah")
+        v.onPhotoPicked(jpeg)
+        v.send()
+        val imageId = assertNotNull(v.uiState.value.openMessages.last().imageId)
+        val fresh = ChatViewModel(demo, bus, listPollMs = 0, threadPollMs = 0, clock = { now }) // another device
+        fresh.openConversation("c-sarah")
+        assertNull(fresh.images.value[imageId])
+        fresh.loadImage("c-sarah", imageId)
+        val ready = fresh.images.value[imageId]
+        assertTrue(ready is ImageLoad.Ready && ready.jpeg.contentEquals(jpeg))
+        fresh.loadImage("c-sarah", "missing")
+        assertEquals(ImageLoad.Failed, fresh.images.value["missing"])
+    }
+
+    @Test
+    fun deletingAPhotoRemovesTheImage() {
+        vm.openConversation("c-sarah")
+        vm.onPhotoPicked(jpeg)
+        vm.send()
+        val sent = state.openMessages.last()
+        vm.deleteMessage(sent)
+        val deleted = state.openMessages.last()
+        assertTrue(deleted.deleted)
+        assertNull(deleted.imageId)
+    }
 }
 
 private class FlakyChatRepository(private val inner: ChatRepository) : ChatRepository by inner {
     var failSends = false
-    override suspend fun sendMessage(conversationId: String, text: String, clientId: String): Result<ChatMessage> =
-        if (failSends) Result.failure(IllegalStateException("offline")) else inner.sendMessage(conversationId, text, clientId)
+    var failDeletes = false
+    var failUploads = false
+    var uploads = 0
+    override suspend fun sendMessage(conversationId: String, text: String, clientId: String, replyToId: String?, imageId: String?): Result<ChatMessage> =
+        if (failSends) Result.failure(IllegalStateException("offline")) else inner.sendMessage(conversationId, text, clientId, replyToId, imageId)
+    override suspend fun uploadImage(conversationId: String, jpeg: ByteArray): Result<String> {
+        uploads++
+        return if (failUploads) Result.failure(IllegalStateException("offline")) else inner.uploadImage(conversationId, jpeg)
+    }
+    override suspend fun deleteMessage(conversationId: String, messageId: String): Result<ChatMessage> =
+        if (failDeletes) Result.failure(IllegalStateException("offline")) else inner.deleteMessage(conversationId, messageId)
 }

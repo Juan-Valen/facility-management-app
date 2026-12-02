@@ -140,8 +140,17 @@ class WeCleanApiTest {
 
     @Test
     fun httpErrorBecomesFailure() = runTest {
-        val api = api { respond("""{"message":"not found"}""", HttpStatusCode.NotFound, jsonHeaders) }
+        val api = api { respond("""{"message":"boom"}""", HttpStatusCode.InternalServerError, jsonHeaders) }
         assertTrue(RemoteRepository(api).findProductByBarcode("123").isFailure)
+    }
+
+    @Test
+    fun unknownBarcodeIsNullNotAnError() = runTest {
+        val api = api { req ->
+            assertEquals("/api/products/barcode/0012345678905", req.url.encodedPath) // UPC-A → EAN-13
+            respond("""{"message":"not found"}""", HttpStatusCode.NotFound, jsonHeaders)
+        }
+        assertEquals(null, RemoteRepository(api).findProductByBarcode("012345678905").getOrThrow())
     }
 
     @Test

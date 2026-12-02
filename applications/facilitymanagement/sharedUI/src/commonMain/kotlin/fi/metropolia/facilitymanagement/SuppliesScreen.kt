@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +30,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -53,8 +56,7 @@ import fi.metropolia.facilitymanagement.data.StockStatus
 @Composable
 internal fun SuppliesScreen(vm: SuppliesViewModel, onOpenCart: () -> Unit) {
     val state by vm.uiState.collectAsState()
-    var showScanDialog by rememberSaveable { mutableStateOf(false) }
-    val scan = rememberBarcodeScanner(vm::onBarcodeScanned) { showScanDialog = true }
+    val scan = rememberBarcodeScanner(vm::onBarcodeScanned, vm::onScannerProblem)
     val filterOptions = remember {
         listOf(
             FilterOption<StockStatus>("All products", null),
@@ -79,23 +81,20 @@ internal fun SuppliesScreen(vm: SuppliesViewModel, onOpenCart: () -> Unit) {
                     selectedFilter = state.stockFilter,
                     onFilterSelected = vm::setStockFilter,
                     placeholder = "Search name, ID or barcode",
+                    trailing = {
+                        IconButton(onClick = scan) {
+                            Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan barcode", tint = WeColors.Teal)
+                        }
+                    },
                 )
             }
-            item(key = "scan", contentType = "scan") {
-                ScanCard(
-                    icon = Icons.Filled.QrCodeScanner,
-                    buttonText = "Tap to Scan Barcode",
-                    onScan = scan,
-                    statusText = state.scannedProduct?.let { "Scanned: ${it.barcode}" },
-                    compact = true,
-                )
-            }
-            item(key = "manual-entry") {
-                TextButton(onClick = { showScanDialog = true }) { Text("Enter barcode manually") }
-            }
-            if (state.scannedProduct != null) {
+            val scanned = state.scannedProduct
+            if (scanned != null) {
                 item(key = "clear-scan", contentType = "label") {
-                    TextButton(onClick = vm::clearScan) { Text("Clear scan – show all products", color = WeColors.Primary) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Scanned ${scanned.barcode}", color = WeColors.Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        TextButton(onClick = vm::clearScan) { Text("Show all products", color = WeColors.Primary) }
+                    }
                 }
             } else if (state.query.isNotBlank() || state.stockFilter != null) {
                 item(key = "count", contentType = "label") {
@@ -129,10 +128,14 @@ internal fun SuppliesScreen(vm: SuppliesViewModel, onOpenCart: () -> Unit) {
         }
     }
 
-    if (showScanDialog) {
-        BarcodeEntryDialog(
-            onDismiss = { showScanDialog = false },
-            onSubmit = { vm.onBarcodeScanned(it); showScanDialog = false }
+    state.notFoundBarcode?.let { barcode ->
+        NotFoundDialog(
+            barcode = barcode,
+            saving = state.savingProduct,
+            onScanAgain = { vm.dismissNotFound(); scan() },
+            onSearch = vm::searchInsteadOfScan,
+            onCreate = vm::createScannedProduct,
+            onDismiss = vm::dismissNotFound,
         )
     }
 
@@ -145,14 +148,29 @@ internal fun SuppliesScreen(vm: SuppliesViewModel, onOpenCart: () -> Unit) {
                     Text("${product.id} • Barcode ${product.barcode}", color = WeColors.Muted, fontSize = 12.sp)
                     Text(product.description)
                     if (product.details.isNotBlank()) Text(product.details)
-                    Text("In stock: ${product.stock} • In cart: ${state.inCart(product.id)}", fontWeight = FontWeight.SemiBold)
+                    Text("In stock: ${product.stock}", fontWeight = FontWeight.SemiBold)
+                    val inCart = state.inCart(product.id)
+                    if (inCart > 0) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("In cart", modifier = Modifier.weight(1f))
+                            QuantityStepper(
+                                quantity = inCart,
+                                max = product.stock,
+                                onDecrement = { vm.decrement(product) },
+                                onIncrement = { vm.increment(product) },
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
-                TextButton(
-                    onClick = { vm.addToCart(product); vm.showDetails(null) },
-                    enabled = state.inCart(product.id) < product.stock
-                ) { Text("Add to Cart") }
+                if (state.inCart(product.id) == 0) {
+                    TextButton(onClick = { vm.addToCart(product) }, enabled = product.stock > 0) {
+                        Text(if (product.stock > 0) "Add to Cart" else "Out of stock")
+                    }
+                } else {
+                    TextButton(onClick = { vm.showDetails(null) }) { Text("Done") }
+                }
             },
             dismissButton = { TextButton(onClick = { vm.showDetails(null) }) { Text("Close") } }
         )
@@ -178,24 +196,73 @@ private fun CartBar(count: Int, lines: Int, onClick: () -> Unit, modifier: Modif
     }
 }
 
+/** Opens the platform scanner. [onProblem] gets a message to show when no code could be read. */
 @Composable
-internal expect fun rememberBarcodeScanner(onCode: (String) -> Unit, onUnavailable: () -> Unit): () -> Unit
+internal expect fun rememberBarcodeScanner(onCode: (String) -> Unit, onProblem: (String) -> Unit): () -> Unit
+
+internal const val CAMERA_UNAVAILABLE = "Camera isn't available. Type the barcode in the search bar."
+internal const val NO_BARCODE_IN_PHOTO = "No barcode found in that photo. Try a sharper picture or type the code."
+/** A scanned barcode with no product: scan again, search by name, or add it as a new product. */
 @Composable
-private fun BarcodeEntryDialog(onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
-    var code by rememberSaveable { mutableStateOf("") }
+private fun NotFoundDialog(
+    barcode: String,
+    saving: Boolean,
+    onScanAgain: () -> Unit,
+    onSearch: () -> Unit,
+    onCreate: (name: String, description: String, stock: Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var adding by rememberSaveable(barcode) { mutableStateOf(false) }
+    var name by rememberSaveable(barcode) { mutableStateOf("") }
+    var description by rememberSaveable(barcode) { mutableStateOf("") }
+    var stockText by rememberSaveable(barcode) { mutableStateOf("0") }
+    val stock = stockText.toIntOrNull()
+    val valid = name.isNotBlank() && stock != null && stock >= 0
+
     AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Scan barcode") },
+        onDismissRequest = { if (!saving) onDismiss() },
+        title = { Text(if (adding) "Add product" else "Product not found") },
         text = {
-            OutlinedTextField(
-                value = code,
-                onValueChange = { code = it },
-                singleLine = true,
-                label = { Text("Barcode or product ID") }
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Barcode $barcode", color = WeColors.Muted, fontSize = 13.sp)
+                if (!adding) {
+                    Text("This barcode isn't in WeClean yet. Scan again, search by name, or add it as a new product.")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = onScanAgain) { Text("Scan again") }
+                        TextButton(onClick = onSearch) { Text("Search by name") }
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = name, onValueChange = { name = it.take(50) }, singleLine = true,
+                        label = { Text("Name") }, modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = description, onValueChange = { description = it.take(250) },
+                        label = { Text("Description (optional)") }, modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = stockText, onValueChange = { stockText = it.filter(Char::isDigit).take(6) }, singleLine = true,
+                        label = { Text("In stock") }, isError = stock == null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
         },
-        confirmButton = { TextButton(onClick = { onSubmit(code) }, enabled = code.isNotBlank()) { Text("Search") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        confirmButton = {
+            if (adding) {
+                TextButton(onClick = { onCreate(name, description, stock ?: 0) }, enabled = valid && !saving) {
+                    Text(if (saving) "Saving…" else "Save")
+                }
+            } else {
+                TextButton(onClick = { adding = true }) { Text("Add product") }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { if (adding) adding = false else onDismiss() }, enabled = !saving) {
+                Text(if (adding) "Back" else "Close")
+            }
+        },
     )
 }
 

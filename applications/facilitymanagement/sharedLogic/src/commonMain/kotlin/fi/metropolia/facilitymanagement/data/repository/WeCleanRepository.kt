@@ -2,6 +2,7 @@ package fi.metropolia.facilitymanagement.data.repository
 
 import fi.metropolia.facilitymanagement.data.Area
 import fi.metropolia.facilitymanagement.data.AreaStats
+import fi.metropolia.facilitymanagement.data.Barcodes
 import fi.metropolia.facilitymanagement.data.Cart
 import fi.metropolia.facilitymanagement.data.CartItem
 import fi.metropolia.facilitymanagement.data.Dates
@@ -18,9 +19,12 @@ import fi.metropolia.facilitymanagement.data.remote.AuditResponse
 import fi.metropolia.facilitymanagement.data.remote.KeyCheckoutRequest
 import fi.metropolia.facilitymanagement.data.remote.KeyVerifyRequest
 import fi.metropolia.facilitymanagement.data.remote.KeyVerifyResponse
+import fi.metropolia.facilitymanagement.data.remote.NewProductRequest
 import fi.metropolia.facilitymanagement.data.remote.Session
 import fi.metropolia.facilitymanagement.data.remote.SetQuantityRequest
 import fi.metropolia.facilitymanagement.data.remote.WeCleanApi
+import io.ktor.client.plugins.ClientRequestException
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.delay
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -31,7 +35,10 @@ interface WeCleanRepository {
 
     // Products
     suspend fun searchProducts(query: String = "", status: StockStatus? = null): Result<List<Product>>
-    suspend fun findProductByBarcode(barcode: String): Result<Product>
+    /** Success(null) = no product has this barcode (HTTP 404); failure = network or server error. */
+    suspend fun findProductByBarcode(barcode: String): Result<Product?>
+    /** Adds a product that was scanned but isn't in WeClean yet. */
+    suspend fun createProduct(request: NewProductRequest): Result<Product>
 
     // Cart & orders
     suspend fun getCart(): Result<Cart>
@@ -66,7 +73,16 @@ class RemoteRepository(private val api: WeCleanApi = WeCleanApi()) : WeCleanRepo
     override suspend fun getShifts(from: String, to: String) = call { api.getShifts(from, to) }
 
     override suspend fun searchProducts(query: String, status: StockStatus?) = call { api.getProducts(query, status) }
-    override suspend fun findProductByBarcode(barcode: String) = call { api.getProductByBarcode(barcode.trim()) }
+    override suspend fun findProductByBarcode(barcode: String): Result<Product?> = try {
+        Result.success(api.getProductByBarcode(Barcodes.normalize(barcode)))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: ClientRequestException) {
+        if (e.response.status == HttpStatusCode.NotFound) Result.success(null) else Result.failure(e)
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+    override suspend fun createProduct(request: NewProductRequest) = call { api.createProduct(request) }
 
     override suspend fun getCart() = call { api.getCart() }
     override suspend fun addToCart(productId: String, quantity: Int) =
@@ -104,7 +120,9 @@ class RemoteRepository(private val api: WeCleanApi = WeCleanApi()) : WeCleanRepo
  * [latencyMs] simulates network delay.
  */
 class MockRepository(private val latencyMs: Long = 0) : WeCleanRepository {
+    private val catalog = MockData.products.toMutableList()
     private val stock = MockData.products.associate { it.id to it.stock }.toMutableMap()
+    private var productCounter = 9000
     private val cart = linkedMapOf<String, Int>()
     private val orders = mutableListOf<OrderSummary>()
     private val keys = MockData.keys.associateBy { it.id }.toMutableMap()
@@ -123,7 +141,7 @@ class MockRepository(private val latencyMs: Long = 0) : WeCleanRepository {
     }
 
     private fun product(id: String): Product? =
-        MockData.products.firstOrNull { it.id == id }?.let { it.copy(stock = stock[it.id] ?: it.stock) }
+        catalog.firstOrNull { it.id == id }?.let { it.copy(stock = stock[it.id] ?: it.stock) }
 
     private fun cartSnapshot() = Cart(cart.mapNotNull { (id, qty) -> product(id)?.let { CartItem(it, qty) } })
 
@@ -142,13 +160,23 @@ class MockRepository(private val latencyMs: Long = 0) : WeCleanRepository {
 
     // Products
     override suspend fun searchProducts(query: String, status: StockStatus?) =
-        ok(MockData.products.mapNotNull { product(it.id) }.filter { it.matches(query, status) })
+        ok(catalog.mapNotNull { product(it.id) }.filter { it.matches(query, status) })
 
-    override suspend fun findProductByBarcode(barcode: String): Result<Product> {
-        val code = barcode.trim()
-        val p = MockData.products.firstOrNull { it.barcode == code || it.id.equals(code, ignoreCase = true) }
-            ?: return fail("404 No product for $code")
-        return ok(product(p.id)!!)
+    override suspend fun findProductByBarcode(barcode: String): Result<Product?> {
+        val code = Barcodes.normalize(barcode)
+        val p = catalog.firstOrNull { Barcodes.same(it.barcode, code) || it.id.equals(code, ignoreCase = true) }
+        return ok(p?.let { product(it.id) })
+    }
+
+    override suspend fun createProduct(request: NewProductRequest): Result<Product> {
+        val barcode = Barcodes.normalize(request.barcode)
+        val name = request.name.trim()
+        if (name.isEmpty() || barcode.isEmpty() || request.stock < 0) return fail("400 Name, barcode and stock are required")
+        if (catalog.any { Barcodes.same(it.barcode, barcode) }) return fail("409 Barcode already exists")
+        val created = Product("PRD-${++productCounter}", barcode, name, request.description.trim(), request.stock)
+        catalog += created
+        stock[created.id] = created.stock
+        return ok(created)
     }
 
     // Cart

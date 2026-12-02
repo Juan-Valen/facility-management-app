@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSCameraUsageDescription</key>
-    <string>Scan a supply barcode to find the product in WeClean.</string>
+    <string>Scan supply barcodes and take photos to send in WeClean chats.</string>
     <key>CFBundleURLTypes</key>
     <array><dict><key>CFBundleURLSchemes</key><array><string>msauth.$(PRODUCT_BUNDLE_IDENTIFIER)</string></array></dict></array>
     <key>LSApplicationQueriesSchemes</key>

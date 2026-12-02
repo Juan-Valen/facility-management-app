@@ -39,10 +39,24 @@ data class KeyCheckoutRequest(val employeeId: String)
 @Serializable
 data class ApiError(val message: String)
 
+/** POST products — a scanned product that isn't in WeClean yet. */
+@Serializable
+data class NewProductRequest(val barcode: String, val name: String, val description: String = "", val stock: Int = 0)
+
 /** POST chat/conversations — returns the existing 1:1 conversation or creates it. */
 @Serializable
 data class StartChatRequest(val participantId: String)
 
-/** POST chat/conversations/{id}/messages */
+/** POST chat/conversations/{id}/messages. [replyToId] must be a message in the same conversation. */
 @Serializable
-data class SendMessageRequest(val text: String, val clientId: String)
+data class SendMessageRequest(
+    val text: String,
+    val clientId: String,
+    val replyToId: String? = null,
+    /** From `POST chat/conversations/{id}/images`; [text] may then be empty (photo without caption). */
+    val imageId: String? = null,
+)
+
+/** Response of `POST chat/conversations/{id}/images`. */
+@Serializable
+data class UploadImageResponse(val imageId: String)

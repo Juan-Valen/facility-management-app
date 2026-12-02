@@ -1,5 +1,6 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.data.Barcodes
 import fi.metropolia.facilitymanagement.data.MockData
 import fi.metropolia.facilitymanagement.data.StockStatus
 import fi.metropolia.facilitymanagement.data.repository.MockRepository
@@ -36,7 +37,7 @@ class SuppliesViewModelTest {
         assertEquals(listOf("PRD-3190"), state.products.map { it.id })
         vm.onQueryChange("prd-11")
         assertEquals(listOf("PRD-1105"), state.products.map { it.id })
-        vm.onQueryChange("6430033334444")
+        vm.onQueryChange("6430033334447")
         assertEquals(listOf("PRD-2240"), state.products.map { it.id })
         vm.onQueryChange("nothing-matches")
         assertTrue(state.products.isEmpty())
@@ -113,13 +114,52 @@ class SuppliesViewModelTest {
     }
 
     @Test
-    fun barcodeScan() {
-        vm.onBarcodeScanned("6430098765432")
+    fun barcodeScanFiltersAndOpensDetails() {
+        vm.onBarcodeScanned("6430098765439")
         assertEquals(listOf("PRD-3190"), state.visibleProducts.map { it.id })
+        assertEquals("PRD-3190", state.detailsProduct?.id) // details open at once
         vm.clearScan()
         assertEquals(MockData.products.size, state.visibleProducts.size)
-        vm.onBarcodeScanned("000")
+    }
+
+    @Test
+    fun scannerVariantsOfTheSameCodeMatch() {
+        vm.onBarcodeScanned(" 6430-0987-65439 ")
+        assertEquals("PRD-3190", state.scannedProduct?.id)
+        assertEquals("0012345678905", Barcodes.normalize("012345678905")) // UPC-A → EAN-13
+        assertEquals("PRD-7702", Barcodes.normalize(" prd-7702 "))
+        assertTrue(Barcodes.same("6430098765439", "6430 0987 65439"))
+    }
+
+    @Test
+    fun unknownBarcodeOpensNotFoundSheet() {
+        vm.onBarcodeScanned("90504176996")
+        assertEquals("90504176996", state.notFoundBarcode)
         assertNull(state.scannedProduct)
-        assertEquals("No product found for 000", bus.last)
+        vm.searchInsteadOfScan()
+        assertNull(state.notFoundBarcode)
+        assertEquals(MockData.products.size, state.visibleProducts.size)
+    }
+
+    @Test
+    fun unknownBarcodeCanBeAddedAsProduct() {
+        vm.onBarcodeScanned("90504176996")
+        vm.createScannedProduct("  Floor Polish  ", "1L bottle", 12)
+        assertNull(state.notFoundBarcode)
+        val added = state.scannedProduct
+        assertEquals("Floor Polish", added?.name)
+        assertEquals(12, added?.stock)
+        assertEquals(added?.id, state.detailsProduct?.id)
+        vm.clearScan()
+        vm.onBarcodeScanned("90504176996") // now it's known
+        assertEquals("Floor Polish", state.scannedProduct?.name)
+    }
+
+    @Test
+    fun invalidNewProductIsNotSaved() {
+        vm.onBarcodeScanned("90504176996")
+        vm.createScannedProduct("   ", "", 3)
+        vm.createScannedProduct("Polish", "", -1)
+        assertEquals("90504176996", state.notFoundBarcode)
     }
 }

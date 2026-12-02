@@ -8,11 +8,11 @@ import androidx.compose.ui.platform.LocalContext
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 
 @Composable
-internal actual fun rememberBarcodeScanner(onCode: (String) -> Unit, onUnavailable: () -> Unit): () -> Unit {
+internal actual fun rememberBarcodeScanner(onCode: (String) -> Unit, onProblem: (String) -> Unit): () -> Unit {
     val context = LocalContext.current
     val scanner = remember(context) { GmsBarcodeScanning.getClient(context) }
     val submit by rememberUpdatedState(onCode)
-    val fallback by rememberUpdatedState(onUnavailable)
+    val problem by rememberUpdatedState(onProblem)
     return remember(scanner) {
         var scanning = false
         {
@@ -22,7 +22,7 @@ internal actual fun rememberBarcodeScanner(onCode: (String) -> Unit, onUnavailab
                     scanning = false
                     if (!task.isCanceled) {
                         val code = if (task.isSuccessful) task.result.rawValue else null
-                        if (code.isNullOrBlank()) fallback() else submit(code)
+                        if (code.isNullOrBlank()) problem(CAMERA_UNAVAILABLE) else submit(code)
                     }
                 }
             }
