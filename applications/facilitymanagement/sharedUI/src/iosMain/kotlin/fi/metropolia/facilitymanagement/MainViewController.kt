@@ -1,5 +1,6 @@
 package fi.metropolia.facilitymanagement
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.window.ComposeUIViewController
 import fi.metropolia.facilitymanagement.data.remote.ApiConfig
 import fi.metropolia.facilitymanagement.data.remote.Session
@@ -37,6 +38,8 @@ fun startIosSession(id: String, name: String, actions: IosAccountActions) {
 
 fun endIosSession() = Session.clear()
 
-fun MainViewController(actions: IosAccountActions) = ComposeUIViewController {
-    App(onSignOut = actions::signOut)
+fun MainViewController(actions: IosAccountActions, scanner: IosBarcodeScanner) = ComposeUIViewController {
+    CompositionLocalProvider(LocalBarcodeScanner provides scanner) {
+        App(onSignOut = actions::signOut)
+    }
 }
