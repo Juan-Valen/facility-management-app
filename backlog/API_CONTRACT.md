@@ -8,6 +8,14 @@ Client code: `applications/facilitymanagement/sharedLogic/src/commonMain/kotlin/
 
 ## 1. Connecting the app to the backend
 
+**Current state (Dec 2026):** the app talks to Juan's Go server for **areas, products and keys** (`BackendRepository`).
+Cart, orders, audits, key-ring checks and key checkout are kept on the device, and shifts and chat use demo data,
+until the database has tables for them. If the server isn't running, the app uses demo data automatically.
+
+Run it locally: start PostgreSQL with `database/init.sql`, then `cd server && export DATABASE_URL=… && go run .`
+(see `server/README.md`). Debug builds reach it over plain HTTP at `10.0.2.2:8080` (Android emulator) or
+`localhost:8080` (iOS Simulator); no token is sent over HTTP. `GET /api/health` tells the app the server is up.
+
 | Step | Where | What |
 |---|---|---|
 | 1 | Backend | Serve the endpoints below under `/api/` on port `8080` |

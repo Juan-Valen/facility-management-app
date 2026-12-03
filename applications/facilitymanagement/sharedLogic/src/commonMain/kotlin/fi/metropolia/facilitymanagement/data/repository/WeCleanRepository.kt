@@ -59,6 +59,9 @@ interface WeCleanRepository {
     suspend fun getKeys(): Result<List<KeyItem>>
     suspend fun checkoutKey(keyId: String): Result<KeyItem>
     suspend fun returnKey(keyId: String): Result<KeyItem>
+
+    /** true if this data source can be used right now (a server must be running; demo data always can). */
+    suspend fun isReachable(): Boolean = true
 }
 
 /** Search rule shared by the mock and the backend (`?query=` on id, name, description, barcode). */
@@ -83,6 +86,7 @@ class RemoteRepository(private val api: WeCleanApi = WeCleanApi()) : WeCleanRepo
         Result.failure(e)
     }
     override suspend fun createProduct(request: NewProductRequest) = call { api.createProduct(request) }
+    override suspend fun isReachable(): Boolean = api.isReachable()
 
     override suspend fun getCart() = call { api.getCart() }
     override suspend fun addToCart(productId: String, quantity: Int) =
@@ -249,6 +253,7 @@ class MockRepository(private val latencyMs: Long = 0) : WeCleanRepository {
 
 object ServiceLocator {
     val repository: WeCleanRepository by lazy {
-        if (ApiConfig.useMockData) MockRepository(latencyMs = 400) else createRemoteRepository()
+        if (ApiConfig.useMockData) MockRepository(latencyMs = 400)
+        else BackendRepository(server = createRemoteRepository(), shifts = MockRepository())
     }
 }

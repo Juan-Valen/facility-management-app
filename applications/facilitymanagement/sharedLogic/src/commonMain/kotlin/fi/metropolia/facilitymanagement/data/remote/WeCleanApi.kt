@@ -31,6 +31,9 @@ import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.cancellation.CancellationException
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 
@@ -59,7 +62,11 @@ private val ApiAuthorization = createClientPlugin("WeCleanAuthorization") {
         val target = request.url.build()
         require(target.protocol == base.protocol && target.host == base.host && target.port == base.port &&
             target.encodedPath.startsWith(base.encodedPath)) { "Unexpected API destination" }
-        if (target.encodedPath != base.encodedPath + Endpoints.LOGIN) {
+        val path = target.encodedPath
+        val open = path == base.encodedPath + Endpoints.LOGIN || path == base.encodedPath + Endpoints.HEALTH
+        // Debug builds may use a local dev server over plain HTTP, without a token (never send one over HTTP).
+        val localDev = target.protocol != URLProtocol.HTTPS && ApiConfig.isLocalDevServer(target.protocol.name, target.host)
+        if (!open && !localDev) {
             require(target.protocol == URLProtocol.HTTPS) { "Authenticated API requests require HTTPS" }
             val provider = Session.accessToken
             val bearer = provider?.invoke() ?: Session.token
@@ -126,6 +133,15 @@ class WeCleanApi(private val client: HttpClient = createHttpClient()) {
         }.body()
 
     suspend fun getProduct(id: String): Product = client.get(Endpoints.product(id)).body()
+
+    /** true if the server answers `GET health` within [timeoutMs]. */
+    suspend fun isReachable(timeoutMs: Long = 2_000): Boolean = try {
+        withTimeoutOrNull(timeoutMs) { client.get(Endpoints.HEALTH).status.isSuccess() } ?: false
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
+    }
 
     suspend fun getProductByBarcode(barcode: String): Product =
         client.get(Endpoints.productByBarcode(barcode)).body()

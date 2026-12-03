@@ -1,22 +1,35 @@
 package fi.metropolia.facilitymanagement
 
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
+import fi.metropolia.facilitymanagement.data.remote.ApiConfig
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // Debug builds may use the local dev server (http://10.0.2.2:8080) from the emulator.
+        val debug = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        ApiConfig.allowLocalHttp = debug
+        // Android 17+ blocks 10.0.2.2 (local network) without this permission; release builds don't declare it.
+        if (debug && Build.VERSION.SDK_INT >= 37 && checkSelfPermission(LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(LOCAL_NETWORK), 1)
+        }
 
         setContent {
             LoginFlow { signOut -> App(onSignOut = signOut) }
         }
     }
 }
+
+private const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 
 @Preview
 @Composable

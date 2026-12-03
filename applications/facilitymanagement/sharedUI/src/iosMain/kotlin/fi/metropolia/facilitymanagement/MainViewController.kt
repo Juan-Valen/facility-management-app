@@ -6,6 +6,9 @@ import fi.metropolia.facilitymanagement.data.remote.ApiConfig
 import fi.metropolia.facilitymanagement.data.remote.Session
 import fi.metropolia.facilitymanagement.data.remote.UserDto
 import kotlinx.coroutines.suspendCancellableCoroutine
+import platform.UIKit.UIViewController
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.Platform
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -38,8 +41,13 @@ fun startIosSession(id: String, name: String, actions: IosAccountActions) {
 
 fun endIosSession() = Session.clear()
 
-fun MainViewController(actions: IosAccountActions, scanner: IosBarcodeScanner, photos: IosPhotoPicker) = ComposeUIViewController {
-    CompositionLocalProvider(LocalBarcodeScanner provides scanner, LocalPhotoPicker provides photos) {
-        App(onSignOut = actions::signOut)
+@OptIn(ExperimentalNativeApi::class)
+fun MainViewController(actions: IosAccountActions, scanner: IosBarcodeScanner, photos: IosPhotoPicker): UIViewController {
+    // Debug builds may use the local dev server (http://localhost:8080) from the Simulator.
+    ApiConfig.allowLocalHttp = Platform.isDebugBinary
+    return ComposeUIViewController {
+        CompositionLocalProvider(LocalBarcodeScanner provides scanner, LocalPhotoPicker provides photos) {
+            App(onSignOut = actions::signOut)
+        }
     }
 }
