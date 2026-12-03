@@ -60,6 +60,9 @@ interface WeCleanService {
     @GET("products/{id}")
     suspend fun getProduct(@Path("id") id: String): Product
 
+    @GET(Endpoints.HEALTH)
+    suspend fun health(): Response<Unit>
+
     @GET("products/barcode/{barcode}")
     suspend fun getProductByBarcode(@Path("barcode") barcode: String): Product
 

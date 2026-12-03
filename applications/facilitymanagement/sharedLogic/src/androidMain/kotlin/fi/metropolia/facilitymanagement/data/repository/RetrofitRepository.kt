@@ -14,6 +14,9 @@ import fi.metropolia.facilitymanagement.data.remote.Session
 import fi.metropolia.facilitymanagement.data.remote.SetQuantityRequest
 import fi.metropolia.facilitymanagement.data.remote.retrofit.RetrofitClient
 import fi.metropolia.facilitymanagement.data.remote.retrofit.WeCleanService
+import android.util.Log
+import fi.metropolia.facilitymanagement.data.remote.ApiConfig
+import kotlinx.coroutines.withTimeoutOrNull
 import retrofit2.HttpException
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -37,6 +40,16 @@ class RetrofitRepository(private val service: WeCleanService = RetrofitClient.cr
         call<Product?> { service.getProductByBarcode(Barcodes.normalize(barcode)) }
             .recoverCatching { e -> if (e is ApiHttpException && e.code == 404) null else throw e }
     override suspend fun createProduct(request: NewProductRequest) = call { service.createProduct(request) }
+    override suspend fun isReachable(): Boolean = try {
+        val code = withTimeoutOrNull(10_000) { service.health().code() } // first call on a cold emulator is slow
+        if (code !in 200..299) Log.i(TAG, "Server not reachable at ${ApiConfig.baseUrl} (${code?.let { "HTTP $it" } ?: "timeout"}), using demo data")
+        code in 200..299
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.i(TAG, "Server not reachable at ${ApiConfig.baseUrl}, using demo data: $e")
+        false
+    }
 
     override suspend fun getCart() = call { service.getCart() }
     override suspend fun addToCart(productId: String, quantity: Int) =
@@ -73,3 +86,5 @@ class RetrofitRepository(private val service: WeCleanService = RetrofitClient.cr
 
 /** Non-2xx response: [code] is the HTTP status, [body] the raw error body (e.g. {"message":"..."}). */
 class ApiHttpException(val code: Int, val body: String?) : Exception("HTTP $code${body?.let { ": $it" } ?: ""}")
+
+private const val TAG = "WeCleanApi"

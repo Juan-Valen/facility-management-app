@@ -9,8 +9,25 @@ object ApiConfig {
     /** Must end with "/". Endpoint paths in [Endpoints] are relative to it. */
     var baseUrl: String = defaultBaseUrl()
 
-    /** true = in-app mock data, false = real backend. Flip when the backend is up. */
-    var useMockData: Boolean = true
+    /**
+     * true = demo data only. false = Juan's server for areas, products and keys (see BackendRepository);
+     * if the server isn't reachable the app falls back to demo data, so a demo always works.
+     */
+    var useMockData: Boolean = false
+
+    /** Chat has no server tables yet, so it stays on demo data until the backend has chat. */
+    var useMockChat: Boolean = true
+
+    /**
+     * Debug builds only (set by the app at start): allow plain HTTP to a dev server on this computer
+     * (iOS Simulator → localhost, Android emulator → 10.0.2.2). Tokens are never sent over HTTP.
+     */
+    var allowLocalHttp: Boolean = false
+
+    private val localDevHosts = setOf("localhost", "127.0.0.1", "10.0.2.2", "::1", "[::1]")
+
+    fun isLocalDevServer(scheme: String, host: String): Boolean =
+        allowLocalHttp && scheme.equals("http", ignoreCase = true) && host.lowercase() in localDevHosts
 
     // Delegated scope exposed by the WeClean backend in Entra. Required in remote mode.
     var apiScope: String = ""
@@ -22,6 +39,7 @@ object ApiConfig {
 object Endpoints {
     // Auth
     const val LOGIN = "auth/login"                                        // POST
+    const val HEALTH = "health"                                           // GET, no auth
 
     // Shifts
     const val SHIFTS = "shifts"                                           // GET ?from=&to=

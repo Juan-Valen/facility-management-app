@@ -82,12 +82,12 @@ class RemoteChatRepository(private val api: WeCleanApi = WeCleanApi()) : ChatRep
 }
 
 /**
- * DEMO ONLY — stands in for the backend while `ApiConfig.useMockData = true`.
+ * DEMO ONLY — stands in for the backend while `ApiConfig.useMockChat = true`.
  *
  * Nobody real is on the other side: when [autoReply] is on, the "other person" answers
  * [replyDelayMs] after you send, with a canned line from [replies], and your ticks move
  * Sent → Delivered → Read. This lets the chat UI, polling and read receipts be tested
- * without a server. With the real backend (`useMockData = false`) only real people reply.
+ * without a server. With the real backend (`useMockChat = false`) only real people reply.
  * [clock] is injectable for tests.
  */
 class DemoChatRepository(
@@ -314,6 +314,6 @@ const val MAX_IMAGE_BYTES = 5 * 1024 * 1024
 
 object ChatServiceLocator {
     val repository: ChatRepository by lazy {
-        if (ApiConfig.useMockData) DemoChatRepository() else createRemoteChatRepository()
+        if (ApiConfig.useMockChat) DemoChatRepository() else createRemoteChatRepository()
     }
 }

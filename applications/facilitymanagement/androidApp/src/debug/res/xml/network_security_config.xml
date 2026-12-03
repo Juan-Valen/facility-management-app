@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DEBUG builds only (replaces main/res/xml/network_security_config.xml): plain HTTP is allowed so the
+     emulator can reach the local dev server at http://10.0.2.2:8080. The app itself still only uses HTTP
+     for local dev hosts and never sends tokens over it. Release builds use the strict main config. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

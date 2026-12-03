@@ -31,7 +31,11 @@ internal class AuthInterceptor : Interceptor {
             !url.encodedPath.startsWith(base.encodedPath)
         ) throw ApiAuthException("Unexpected API destination")
 
-        if (url.encodedPath == base.encodedPath + Endpoints.LOGIN) return chain.proceed(request)
+        if (url.encodedPath == base.encodedPath + Endpoints.LOGIN || url.encodedPath == base.encodedPath + Endpoints.HEALTH) {
+            return chain.proceed(request)
+        }
+        // Debug builds may use a local dev server over plain HTTP, without a token (never send one over HTTP).
+        if (!url.isHttps && ApiConfig.isLocalDevServer(url.scheme, url.host)) return chain.proceed(request)
 
         if (!url.isHttps) throw ApiAuthException("Authenticated API requests require HTTPS")
         val provider = Session.accessToken
