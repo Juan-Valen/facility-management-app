@@ -121,3 +121,19 @@ in the history.
 ## Part 11 — dashboard
 
 No schema change: `GET /api/dashboard` aggregates task_runs/area_tasks, orders/order_items, restocks, key_checkouts and products.
+
+## Part 12 — Finnish + English
+
+No schema change. Server notification texts (titles/bodies in `notifications`) are still English; the app
+translates its own UI only.
+
+## Part 13 — quality
+
+No schema change. `docker-compose.yml` mounts `database/init.sql` into the Postgres image, so a fresh
+volume gets your schema plus the app additions. **⚠ review**: `init.sql` creates `appuser` with a password
+that is in git; fine for local use, change it on any real server.
+
+## Part 14 — security
+
+No schema change. `entra_oid` (part 0) now gets filled on a user's first Entra sign-in (matched by email),
+and from then on the object id decides who the caller is.
