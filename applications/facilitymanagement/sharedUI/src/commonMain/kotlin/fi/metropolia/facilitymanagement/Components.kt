@@ -184,7 +184,7 @@ internal fun StatusChip(text: String, bg: Color, fg: Color, icon: ImageVector? =
     Row(
         Modifier.clip(RoundedCornerShape(50))
             .background(bg)
-            .then(if (bordered) Modifier.border(1.dp, fg.copy(alpha = 0.35f), RoundedCornerShape(50)) else Modifier)
+            .then(if (bordered && !WeTheme.palette.dark) Modifier.border(1.dp, fg.copy(alpha = 0.35f), RoundedCornerShape(50)) else Modifier)
             .padding(horizontal = 9.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

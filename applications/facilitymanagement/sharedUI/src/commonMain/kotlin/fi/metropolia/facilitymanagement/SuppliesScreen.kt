@@ -351,7 +351,7 @@ private fun ProductCard(
                         enabled = product.status != StockStatus.OutOfStock,
                         modifier = Modifier.weight(1f).height(44.dp),
                         shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = WeColors.Primary),
+                        colors = ButtonDefaults.buttonColors(containerColor = WeColors.ButtonFill, contentColor = WeColors.OnAccent),
                         contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
                         Icon(Icons.Filled.AddShoppingCart, contentDescription = null, modifier = Modifier.size(16.dp))

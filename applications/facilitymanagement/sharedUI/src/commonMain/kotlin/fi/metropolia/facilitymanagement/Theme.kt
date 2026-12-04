@@ -47,16 +47,18 @@ internal val LightPalette = WePalette(
 )
 
 internal val DarkPalette = WePalette(
+    // Neutral charcoal (no blue tint), one muted brand blue for fills, near-neutral icons/headings,
+    // quiet status colours. All text ≥ 6:1 on [surface].
     dark = true,
-    navy = Color(0xFF8CCBEA), teal = Color(0xFF4FB8DA), primary = Color(0xFF6DB6E0), accent = Color(0xFF1F6E93),
-    canvas = Color(0xFF0F1417), surface = Color(0xFF1A2126), ink = Color(0xFFE6EBEE), muted = Color(0xFFA3AFB7), border = Color(0xFF2C363D),
-    softBlue = Color(0xFF1D2C36), sectionBlue = Color(0xFF1B2A35), chipBlue = Color(0xFF22394A),
-    greenBg = Color(0xFF173A2B), greenFg = Color(0xFF7BD8A8), purpleBg = Color(0xFF33244A), purpleFg = Color(0xFFD2A8F2),
-    redBg = Color(0xFF4A1F25), redFg = Color(0xFFFF9AA5), blueBg = Color(0xFF1C3350), blueFg = Color(0xFF9CC7F2),
-    navIndicator = Color(0xFF1F3B47), logoBg = Color(0xFF1F3B47), avatarBg = Color(0xFF2A353C), neutralChip = Color(0xFF2A333A),
-    scanRing1 = Color(0xFF15232A), scanRing2 = Color(0xFF183039), scanRing3 = Color(0xFF1D4250),
-    chatWallpaper = Color(0xFF0B141A), chatBubbleMine = Color(0xFF005C4B), chatBubbleTheirs = Color(0xFF1F2C34),
-    chatMeta = Color(0xFF9AAAB3), chatReadTick = Color(0xFF53BDEB), chatUnread = Color(0xFF25D366),
+    navy = Color(0xFFD5DEE3), teal = Color(0xFF7DB2C6), primary = Color(0xFF8CB8CC), accent = Color(0xFF2E6479),
+    canvas = Color(0xFF121314), surface = Color(0xFF1B1D1F), ink = Color(0xFFECEEEF), muted = Color(0xFFA0A5AA), border = Color(0xFF2D3033),
+    softBlue = Color(0xFF1F2326), sectionBlue = Color(0xFF1E2124), chipBlue = Color(0xFF25292D),
+    greenBg = Color(0xFF1D2A23), greenFg = Color(0xFF8CCBA6), purpleBg = Color(0xFF262230), purpleFg = Color(0xFFBFA8DE),
+    redBg = Color(0xFF2E1E20), redFg = Color(0xFFF0A0A6), blueBg = Color(0xFF1F2833), blueFg = Color(0xFFA3C2DF),
+    navIndicator = Color(0xFF2A2E32), logoBg = Color(0xFF24282B), avatarBg = Color(0xFF2A2D30), neutralChip = Color(0xFF26292C),
+    scanRing1 = Color(0xFF1D2022), scanRing2 = Color(0xFF202427), scanRing3 = Color(0xFF262B2F),
+    chatWallpaper = Color(0xFF0F1112), chatBubbleMine = Color(0xFF24463F), chatBubbleTheirs = Color(0xFF222528),
+    chatMeta = Color(0xFF9EA4A8), chatReadTick = Color(0xFF6FB3D6), chatUnread = Color(0xFF5CC08A),
     chart = Color(0xFF3AA6CB),
 )
 
@@ -103,6 +105,8 @@ internal object WeColors {
     val Primary get() = p.primary
     /** Fill for buttons / selected items; content on it is [OnAccent]. */
     val Accent get() = p.accent
+    /** Main action buttons: brand blue in light; in dark the muted [Accent] (no glowing pastel fill). */
+    val ButtonFill get() = if (p.dark) p.accent else p.primary
     val OnAccent = Color.White
     val Canvas get() = p.canvas
     /** Cards, bars and sheets (was Color.White). */
