@@ -121,7 +121,7 @@ fun App(onSignOut: (() -> Unit)? = null) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 val me = AppGraph.user.me.filterNotNull().first() // wait for GET me instead of skipping a round
-                AppGraph.notifications.poll(me.id)
+                Crash.guard("notification poll") { AppGraph.notifications.poll(me.id) }
                 delay(30_000)
             }
         }
@@ -136,8 +136,10 @@ fun App(onSignOut: (() -> Unit)? = null) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 val wasOffline = connectivity.offline.value
-                if (wasOffline) AppGraph.repository.isReachable() // clears the flag once the server answers
-                if (connectivity.pendingChanges.value > 0) connectivity.syncNow()
+                Crash.guard("offline sync") {
+                    if (wasOffline) AppGraph.repository.isReachable() // clears the flag once the server answers
+                    if (connectivity.pendingChanges.value > 0) connectivity.syncNow()
+                }
                 if (wasOffline && !connectivity.offline.value) {
                     // Back online: reload the screens so they show the server's data again.
                     shiftsVm.refresh(); suppliesVm.refresh(); areasVm.refresh(); keysVm.refresh()

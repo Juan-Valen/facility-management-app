@@ -22,6 +22,7 @@ class MainActivity : ComponentActivity() {
         val debug = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         ApiConfig.allowLocalHttp = debug
         AndroidPlatform.init(this)
+        CrashReporting.start(applicationContext)
         Settings.app.applyToApiConfig() // debug: saved server address / demo data
         // Android 17+ blocks 10.0.2.2 (local network) without this permission; release builds don't declare it.
         if (debug && Build.VERSION.SDK_INT >= 37 && checkSelfPermission(LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED) {

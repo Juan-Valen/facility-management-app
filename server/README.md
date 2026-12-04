@@ -18,6 +18,12 @@ go run .
 curl localhost:8080/api/health
 ```
 
+## Run with Docker
+
+`docker compose up --build` from the repository root starts PostgreSQL + this server
+(`server/Dockerfile`, `docker-compose.yml`). See `backlog/DEPLOYMENT.md` for `.env`, HTTPS and the
+production checklist. `weclean-server -healthcheck` is the container health probe.
+
 ## Configuration (environment variables)
 
 | Variable | Default | Meaning |

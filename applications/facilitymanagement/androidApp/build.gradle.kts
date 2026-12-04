@@ -5,10 +5,13 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
-// Firebase (push now, crash reports in part 13) turns on only when androidApp/google-services.json exists.
-// That file is per-project config and is not committed (see README "Push notifications").
+// Firebase (push, part 7; Crashlytics crash reports, part 13) turns on only when androidApp/google-services.json
+// exists. That file is per-project config and is not committed (see backlog/DEPLOYMENT.md).
 val firebaseConfigured = file("google-services.json").exists()
-if (firebaseConfigured) apply(plugin = "com.google.gms.google-services")
+if (firebaseConfigured) {
+    apply(plugin = "com.google.gms.google-services")
+    apply(plugin = "com.google.firebase.crashlytics")
+}
 
 kotlin {
     compilerOptions {
@@ -24,6 +27,7 @@ dependencies {
 
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    implementation(libs.firebase.crashlytics)
 
     implementation(libs.compose.uiToolingPreview)
     debugImplementation(libs.compose.uiTooling)

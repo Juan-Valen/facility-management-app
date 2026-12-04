@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/labstack/echo/v5"
@@ -15,6 +16,9 @@ var Db *sql.DB
 
 func main() {
 	Cfg = loadConfig()
+	if len(os.Args) > 1 && os.Args[1] == "-healthcheck" {
+		os.Exit(runHealthcheck(Cfg.Port))
+	}
 
 	// Assign the package-level Db (":=" here would shadow it and leave Db nil in the handlers).
 	var err error
