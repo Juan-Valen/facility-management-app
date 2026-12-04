@@ -76,6 +76,9 @@ object Endpoints {
 
     // Products
     const val PRODUCTS = "products"                                       // GET ?query=&status=
+    const val PRODUCTS_LOW_STOCK = "products/low-stock"                   // GET (part 9)
+    const val RESTOCKS = "restocks"                                       // POST (managers)
+    fun minStock(productId: String) = "products/$productId/min-stock"     // PUT (managers)
     fun product(id: String) = "products/${id.path()}"                     // GET
     fun productByBarcode(code: String) = "products/barcode/${code.path()}" // GET
 

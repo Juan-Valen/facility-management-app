@@ -22,6 +22,15 @@ data class AddToCartRequest(val productId: String, val quantity: Int = 1)
 data class SetQuantityRequest(val quantity: Int)
 
 @Serializable
+data class MinStockRequest(val minStock: Int)
+
+@Serializable
+data class RestockLine(val productId: String, val quantity: Int)
+
+@Serializable
+data class RestockRequest(val items: List<RestockLine>)
+
+@Serializable
 data class AuditRequest(val note: String? = null)
 
 @Serializable

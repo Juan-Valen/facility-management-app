@@ -54,7 +54,7 @@ import fi.metropolia.facilitymanagement.data.Product
 import fi.metropolia.facilitymanagement.data.StockStatus
 
 @Composable
-internal fun SuppliesScreen(vm: SuppliesViewModel, onOpenCart: () -> Unit) {
+internal fun SuppliesScreen(vm: SuppliesViewModel, onOpenCart: () -> Unit, onOpenSuggestedOrder: () -> Unit = {}) {
     val state by vm.uiState.collectAsState()
     val scan = rememberBarcodeScanner(vm::onBarcodeScanned, vm::onScannerProblem)
     val filterOptions = remember {
@@ -87,6 +87,21 @@ internal fun SuppliesScreen(vm: SuppliesViewModel, onOpenCart: () -> Unit) {
                         }
                     },
                 )
+            }
+            if (state.canAddProducts && state.lowStockCount > 0 && state.scannedBarcode == null) {
+                item(key = "low-stock", contentType = "low-stock") {
+                    WeCard(onClick = onOpenSuggestedOrder) {
+                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.PriorityHigh, contentDescription = null, tint = WeColors.RedFg)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("${state.lowStockCount} product(s) low on stock", color = WeColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                Text("Open the suggested order", color = WeColors.Muted, fontSize = 13.sp)
+                            }
+                            Text("›", color = WeColors.Muted, fontSize = 22.sp)
+                        }
+                    }
+                }
             }
             val scanned = state.scannedProduct
             if (scanned != null) {

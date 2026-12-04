@@ -20,6 +20,8 @@ data class MainUiState(
     val showNfc: Boolean = false,
     /** Settings: full screen from the header. */
     val showSettings: Boolean = false,
+    /** Supplies → "Suggested order" (part 9). */
+    val showSuggestedOrder: Boolean = false,
     /** Checklist of this area: full screen from an area card. */
     val checklistAreaId: String? = null,
 )
@@ -30,7 +32,7 @@ class MainViewModel : ViewModel() {
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
     fun selectTab(tab: MainTab) = _uiState.update {
-        it.copy(selectedTab = tab, showCart = false, showNfc = false, showSettings = false, checklistAreaId = null)
+        it.copy(selectedTab = tab, showCart = false, showNfc = false, showSettings = false, checklistAreaId = null, showSuggestedOrder = false)
     }
     fun openChecklist(areaId: String) = _uiState.update { it.copy(selectedTab = MainTab.Areas, checklistAreaId = areaId) }
     fun closeChecklist() = _uiState.update { it.copy(checklistAreaId = null) }
@@ -38,6 +40,8 @@ class MainViewModel : ViewModel() {
     fun closeSettings() = _uiState.update { it.copy(showSettings = false) }
     fun openCart() = _uiState.update { it.copy(selectedTab = MainTab.Supplies, showCart = true, showNfc = false) }
     fun closeCart() = _uiState.update { it.copy(showCart = false) }
+    fun openSuggestedOrder() = _uiState.update { it.copy(selectedTab = MainTab.Supplies, showSuggestedOrder = true, showCart = false) }
+    fun closeSuggestedOrder() = _uiState.update { it.copy(showSuggestedOrder = false) }
     fun openNfc() = _uiState.update { it.copy(selectedTab = MainTab.Keys, showNfc = true, showCart = false) }
     fun closeNfc() = _uiState.update { it.copy(showNfc = false) }
 }

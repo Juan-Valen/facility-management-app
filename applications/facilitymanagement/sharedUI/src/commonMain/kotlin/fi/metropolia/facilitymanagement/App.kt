@@ -72,6 +72,7 @@ fun App(onSignOut: (() -> Unit)? = null) {
     val areasVm: AreasViewModel = viewModel { AreasViewModel() }
     val keysVm: KeysViewModel = viewModel { KeysViewModel() }
     val chatVm: ChatViewModel = viewModel { ChatViewModel() }
+    val suggestedOrderVm: SuggestedOrderViewModel = viewModel { SuggestedOrderViewModel() }
     val nfcVm: NfcViewModel = viewModel { NfcViewModel() }
     val settingsVm: SettingsViewModel = viewModel { SettingsViewModel() }
     val checklistVm: ChecklistViewModel = viewModel { ChecklistViewModel() }
@@ -92,6 +93,7 @@ fun App(onSignOut: (() -> Unit)? = null) {
 
     // Android back on the Cart screen returns to Supplies instead of closing the app.
     PlatformBackHandler(enabled = nav.showCart) { mainVm.closeCart() }
+    PlatformBackHandler(enabled = nav.showSuggestedOrder) { mainVm.closeSuggestedOrder(); suppliesVm.refresh() }
     PlatformBackHandler(enabled = nav.showSettings) { mainVm.closeSettings() }
     PlatformBackHandler(enabled = nav.checklistAreaId != null) { checklistVm.close(); mainVm.closeChecklist(); areasVm.refresh() }
     PlatformBackHandler(enabled = nav.showNfc) { mainVm.closeNfc(); keysVm.refresh() }
@@ -222,9 +224,10 @@ fun App(onSignOut: (() -> Unit)? = null) {
                 when {
                     nav.showSettings -> SettingsScreen(settingsVm, onBack = mainVm::closeSettings, onSignOut = onSignOut)
                     nav.showCart -> CartScreen(suppliesVm, onBack = mainVm::closeCart)
+                    nav.showSuggestedOrder -> SuggestedOrderScreen(suggestedOrderVm, onBack = { mainVm.closeSuggestedOrder(); suppliesVm.refresh() })
                     nav.showNfc -> NfcScreen(nfcVm, onBack = { mainVm.closeNfc(); keysVm.refresh() })
                     nav.selectedTab == MainTab.Shifts -> ShiftsScreen(shiftsVm)
-                    nav.selectedTab == MainTab.Supplies -> SuppliesScreen(suppliesVm, onOpenCart = mainVm::openCart)
+                    nav.selectedTab == MainTab.Supplies -> SuppliesScreen(suppliesVm, onOpenCart = mainVm::openCart, onOpenSuggestedOrder = mainVm::openSuggestedOrder)
                     nav.checklistAreaId != null -> ChecklistScreen(checklistVm, onBack = {
                         checklistVm.close(); mainVm.closeChecklist(); areasVm.refresh()
                     })

@@ -23,6 +23,9 @@ type ProductJSON struct {
 	Stock       int     `json:"stock"`
 	Details     string  `json:"details"`
 	ImageURL    *string `json:"imageUrl"`
+	// Part 9: below MinStock the product is low stock; SuggestedQuantity only in GET /products/low-stock.
+	MinStock          int  `json:"minStock"`
+	SuggestedQuantity *int `json:"suggestedQuantity,omitempty"`
 }
 
 type KeyRingJSON struct {
@@ -59,7 +62,7 @@ type KeyItemJSON struct {
 func productID(id int) string { return fmt.Sprintf("PRD-%d", id) }
 
 const productColumns = `p.product_id, TRIM(COALESCE(p.barcode, '')), p.name, COALESCE(p.details, ''),
-	COALESCE(p.stock, 0), COALESCE(p.unit, ''), COALESCE(p.type, ''), COALESCE(p.price::float8, 0)`
+	COALESCE(p.stock, 0), COALESCE(p.unit, ''), COALESCE(p.type, ''), COALESCE(p.price::float8, 0), p.min_stock`
 
 func scanProduct(row interface{ Scan(...any) error }) (ProductJSON, error) {
 	var (
@@ -68,7 +71,7 @@ func scanProduct(row interface{ Scan(...any) error }) (ProductJSON, error) {
 		unit, typ string
 		price     float64
 	)
-	if err := row.Scan(&id, &p.Barcode, &p.Name, &p.Description, &p.Stock, &unit, &typ, &price); err != nil {
+	if err := row.Scan(&id, &p.Barcode, &p.Name, &p.Description, &p.Stock, &unit, &typ, &price, &p.MinStock); err != nil {
 		return p, err
 	}
 	p.ID = productID(id)
@@ -118,9 +121,9 @@ func getProductsHandler(c *echo.Context) error {
 	switch status {
 	case "":
 	case "InStock":
-		stockRule = " AND COALESCE(p.stock, 0) >= 10"
+		stockRule = " AND COALESCE(p.stock, 0) > 0 AND COALESCE(p.stock, 0) >= p.min_stock"
 	case "LowStock":
-		stockRule = " AND COALESCE(p.stock, 0) > 0 AND COALESCE(p.stock, 0) < 10"
+		stockRule = " AND COALESCE(p.stock, 0) > 0 AND COALESCE(p.stock, 0) < p.min_stock"
 	case "OutOfStock":
 		stockRule = " AND COALESCE(p.stock, 0) <= 0"
 	default:

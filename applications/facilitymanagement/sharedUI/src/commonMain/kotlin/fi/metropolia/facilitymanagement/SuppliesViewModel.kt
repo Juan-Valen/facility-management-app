@@ -45,6 +45,8 @@ data class SuppliesUiState(
     val pendingOrders: List<OrderSummary> = emptyList(),
     /** Order ids with an approve/reject call running. */
     val deciding: Set<String> = emptySet(),
+    /** Managers: products below their minimum (part 9), shown as a "Suggested order" card. */
+    val lowStockCount: Int = 0,
 ) {
     val canApprove: Boolean get() = permissions.approveOrders
     val canAddProducts: Boolean get() = permissions.addProducts
@@ -82,6 +84,7 @@ class SuppliesViewModel(
             permissions.collect { p ->
                 _uiState.update { it.copy(permissions = p, pendingOrders = if (p.approveOrders) it.pendingOrders else emptyList()) }
                 if (p.approveOrders) loadPendingOrders()
+                if (p.addProducts) loadLowStock()
             }
         }
     }
@@ -102,6 +105,15 @@ class SuppliesViewModel(
         loadCart()
         loadOrders()
         if (_uiState.value.canApprove) loadPendingOrders()
+        loadLowStock()
+    }
+
+    /** Managers: how many products need reordering. */
+    fun loadLowStock() {
+        if (!_uiState.value.canAddProducts) return
+        viewModelScope.launch {
+            repository.getLowStock().onSuccess { list -> _uiState.update { it.copy(lowStockCount = list.size) } }
+        }
     }
 
     // Order approval (managers)
@@ -263,6 +275,7 @@ class SuppliesViewModel(
                             )
                             if (_uiState.value.canApprove) loadPendingOrders()
                             search(debounce = false) // stock changed
+                            loadLowStock()
                         }
                         .onFailure {
                             messages.show("Checkout failed: ${it.message ?: "try again"}")

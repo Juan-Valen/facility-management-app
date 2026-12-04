@@ -27,6 +27,7 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import fi.metropolia.facilitymanagement.data.Restock
 import io.ktor.client.request.header
 
 import io.ktor.client.request.parameter
@@ -186,6 +187,12 @@ class WeCleanApi(private val client: HttpClient = createHttpClient()) {
     // Orders
     suspend fun getOrders(): List<OrderSummary> = client.get(Endpoints.ORDERS).body()
     suspend fun getPendingOrders(): List<OrderSummary> = client.get(Endpoints.ORDERS_PENDING).body()
+
+    // Stock alerts & reorder (part 9)
+    suspend fun getLowStock(): List<Product> = client.get(Endpoints.PRODUCTS_LOW_STOCK).body()
+    suspend fun setMinStock(productId: String, minStock: Int): Product =
+        client.put(Endpoints.minStock(productId)) { setBody(MinStockRequest(minStock)) }.body()
+    suspend fun receiveRestock(request: RestockRequest): Restock = client.post(Endpoints.RESTOCKS) { setBody(request) }.body()
     suspend fun approveOrder(id: String): OrderSummary = client.post(Endpoints.orderApprove(id)).body()
     suspend fun rejectOrder(id: String): OrderSummary = client.post(Endpoints.orderReject(id)).body()
 

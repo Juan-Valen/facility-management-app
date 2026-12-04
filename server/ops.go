@@ -228,7 +228,7 @@ func loadCart(ctx context.Context, userID int) (CartJSON, error) {
 			price     float64
 		)
 		p := &item.Product
-		if err := rows.Scan(&id, &p.Barcode, &p.Name, &p.Description, &p.Stock, &unit, &typ, &price, &item.Quantity); err != nil {
+		if err := rows.Scan(&id, &p.Barcode, &p.Name, &p.Description, &p.Stock, &unit, &typ, &price, &p.MinStock, &item.Quantity); err != nil {
 			return cart, err
 		}
 		p.ID = productID(id)
@@ -370,11 +370,6 @@ func idempotencyKey(c *echo.Context) (string, error) {
 	return k, nil
 }
 
-// lowStockLimit: below this a product is "low stock" (part 9 replaces it with products.min_stock).
-const lowStockLimit = 10
-
-func isLowStock(stock int) bool { return stock < lowStockLimit }
-
 // POST /api/cart/checkout — one transaction: lock the products, check stock, create the order, lower stock, empty the cart.
 func checkoutHandler(c *echo.Context) error {
 	u := currentUser(c)
@@ -421,17 +416,17 @@ func placeOrder(ctx context.Context, u *AuthUser, clientID string) (OrderJSON, e
 	}
 	defer tx.Rollback()
 	// Lock in product order so two checkouts can't deadlock or oversell.
-	rows, err := tx.QueryContext(ctx, `SELECT ci.product_id, ci.quantity, COALESCE(p.stock, 0) FROM cart_items ci
+	rows, err := tx.QueryContext(ctx, `SELECT ci.product_id, ci.quantity, COALESCE(p.stock, 0), p.min_stock FROM cart_items ci
 		JOIN products p ON p.product_id = ci.product_id WHERE ci.user_id = $1 ORDER BY ci.product_id FOR UPDATE OF p, ci`, u.ID)
 	if err != nil {
 		return OrderJSON{}, err
 	}
-	type line struct{ product, qty, stock int }
+	type line struct{ product, qty, stock, min int }
 	var lines []line
 	total := 0
 	for rows.Next() {
 		var l line
-		if err := rows.Scan(&l.product, &l.qty, &l.stock); err != nil {
+		if err := rows.Scan(&l.product, &l.qty, &l.stock, &l.min); err != nil {
 			rows.Close()
 			return OrderJSON{}, err
 		}
@@ -469,7 +464,7 @@ func placeOrder(ctx context.Context, u *AuthUser, clientID string) (OrderJSON, e
 	// Products this order took below the low-stock line (notify once, when crossing it).
 	var low []string
 	for _, l := range lines {
-		if isLowStock(l.stock) || !isLowStock(l.stock-l.qty) {
+		if l.stock < l.min || l.stock-l.qty >= l.min {
 			continue
 		}
 		var name string

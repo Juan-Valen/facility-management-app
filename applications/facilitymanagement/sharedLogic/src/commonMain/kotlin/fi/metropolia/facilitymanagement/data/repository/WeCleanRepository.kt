@@ -1,6 +1,10 @@
 package fi.metropolia.facilitymanagement.data.repository
 
 import fi.metropolia.facilitymanagement.data.Area
+import fi.metropolia.facilitymanagement.data.remote.RestockRequest
+import fi.metropolia.facilitymanagement.data.remote.RestockLine
+import fi.metropolia.facilitymanagement.data.suggestedReorder
+import fi.metropolia.facilitymanagement.data.Restock
 import fi.metropolia.facilitymanagement.data.AreaStats
 import fi.metropolia.facilitymanagement.data.Barcodes
 import fi.metropolia.facilitymanagement.data.Cart
@@ -75,6 +79,14 @@ interface WeCleanRepository {
     suspend fun getOrders(): Result<List<OrderSummary>>
     /** Managers: cleaners' orders waiting for approval. */
     suspend fun getPendingOrders(): Result<List<OrderSummary>>
+
+    // Stock alerts & reorder (part 9)
+    /** Products below their minimum, emptiest first, with [Product.suggestedQuantity]. */
+    suspend fun getLowStock(): Result<List<Product>>
+    /** Managers: the low-stock line of a product. */
+    suspend fun setMinStock(productId: String, minStock: Int): Result<Product>
+    /** Managers: a delivery arrived; [items] is productId → quantity, added to stock. */
+    suspend fun receiveRestock(items: Map<String, Int>): Result<Restock>
     suspend fun approveOrder(id: String): Result<OrderSummary>
     /** Rejecting gives the stock back. */
     suspend fun rejectOrder(id: String): Result<OrderSummary>
@@ -134,6 +146,10 @@ class RemoteRepository(private val api: WeCleanApi = WeCleanApi()) : WeCleanRepo
     override suspend fun createShift(request: NewShiftRequest) = call { api.createShift(request) }
     override suspend fun deleteShift(id: String) = call { api.deleteShift(id) }
     override suspend fun getPendingOrders() = call { api.getPendingOrders() }
+    override suspend fun getLowStock() = call { api.getLowStock() }
+    override suspend fun setMinStock(productId: String, minStock: Int) = call { api.setMinStock(productId, minStock) }
+    override suspend fun receiveRestock(items: Map<String, Int>) =
+        call { api.receiveRestock(RestockRequest(items.map { (id, q) -> RestockLine(id, q) })) }
     override suspend fun approveOrder(id: String) = call { api.approveOrder(id) }
     override suspend fun rejectOrder(id: String) = call { api.rejectOrder(id) }
 
@@ -216,6 +232,8 @@ class MockRepository(
 ) : WeCleanRepository {
     private val catalog = MockData.products.toMutableList()
     private val stock = MockData.products.associate { it.id to it.stock }.toMutableMap()
+    private val minStock = mutableMapOf<String, Int>()
+    private var restockCounter = 0
     private var productCounter = 9000
     private val cart = linkedMapOf<String, Int>()
     private val orders = mutableListOf<OrderSummary>()
@@ -239,7 +257,7 @@ class MockRepository(
     }
 
     private fun product(id: String): Product? =
-        catalog.firstOrNull { it.id == id }?.let { it.copy(stock = stock[it.id] ?: it.stock) }
+        catalog.firstOrNull { it.id == id }?.let { it.copy(stock = stock[it.id] ?: it.stock, minStock = minStock[it.id] ?: it.minStock) }
 
     private fun cartSnapshot() = Cart(cart.mapNotNull { (id, qty) -> product(id)?.let { CartItem(it, qty) } })
 
@@ -284,6 +302,28 @@ class MockRepository(
     }
 
     override suspend fun getPendingOrders() = ok(orders.filter { it.isPending })
+
+    override suspend fun getLowStock() = ok(
+        catalog.mapNotNull { product(it.id) }.filter { it.needsReorder }
+            .sortedWith(compareBy<Product> { it.stock.toDouble() / maxOf(it.minStock, 1) }.thenBy { it.name })
+            .map { it.copy(suggestedQuantity = suggestedReorder(it.stock, it.minStock)) }
+    )
+
+    override suspend fun setMinStock(productId: String, minStock: Int): Result<Product> {
+        if (role == Role.Worker) return fail("403 Your role can't do this")
+        if (minStock !in 0..100_000) return fail("400 minStock must be between 0 and 100000")
+        if (product(productId) == null) return fail("404 Unknown product")
+        this.minStock[productId] = minStock
+        return ok(product(productId)!!)
+    }
+
+    override suspend fun receiveRestock(items: Map<String, Int>): Result<Restock> {
+        if (role == Role.Worker) return fail("403 Your role can't do this")
+        if (items.isEmpty() || items.values.any { it !in 1..100_000 }) return fail("400 Quantities must be between 1 and 100000")
+        if (items.keys.any { product(it) == null }) return fail("404 Unknown product")
+        items.forEach { (id, q) -> stock[id] = (stock[id] ?: 0) + q }
+        return ok(Restock("RST-${++restockCounter}", now(), items.values.sum()))
+    }
 
     override suspend fun approveOrder(id: String) = decide(id, approve = true)
     override suspend fun rejectOrder(id: String) = decide(id, approve = false)

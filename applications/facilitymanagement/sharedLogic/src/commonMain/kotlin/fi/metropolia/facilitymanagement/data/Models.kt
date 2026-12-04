@@ -32,13 +32,20 @@ data class Product(
     val stock: Int,
     val details: String = "",
     val imageUrl: String? = null,
+    /** Below this the product is low stock (per product; managers set it). */
+    val minStock: Int = LOW_STOCK_THRESHOLD,
+    /** Reorder quantity, only in the low-stock list. */
+    val suggestedQuantity: Int? = null,
 ) {
     val status: StockStatus
         get() = when {
             stock <= 0 -> StockStatus.OutOfStock
-            stock < LOW_STOCK_THRESHOLD -> StockStatus.LowStock
+            stock < minStock -> StockStatus.LowStock
             else -> StockStatus.InStock
         }
+
+    /** Low or out: needs reordering. */
+    val needsReorder: Boolean get() = stock < minStock || stock <= 0
 
     companion object { const val LOW_STOCK_THRESHOLD = 10 }
 }
@@ -130,6 +137,12 @@ data class Cart(val items: List<CartItem> = emptyList()) {
     val isEmpty: Boolean get() = items.isEmpty()
     fun quantityOf(productId: String): Int = items.firstOrNull { it.product.id == productId }?.quantity ?: 0
 }
+
+/** A delivery a manager marked as received (`POST restocks`). */
+@Serializable data class Restock(val id: String, val createdAt: String, val totalQuantity: Int)
+
+/** Refill to twice the minimum (same rule as the server). */
+fun suggestedReorder(stock: Int, minStock: Int): Int = maxOf(1, 2 * minStock - maxOf(stock, 0))
 
 @Serializable
 data class OrderSummary(

@@ -641,6 +641,28 @@ CREATE UNIQUE INDEX IF NOT EXISTS orders_client_id ON orders (user_id, client_id
 ALTER TABLE key_checkouts ADD COLUMN IF NOT EXISTS client_id VARCHAR(64) NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS key_checkouts_client_id ON key_checkouts (user_id, client_id) WHERE client_id IS NOT NULL;
 
+/* -- Part 9: stock alerts & reorder -- */
+-- Below min_stock a product is "low stock" (badge, notification to managers, suggested order).
+ALTER TABLE products ADD COLUMN IF NOT EXISTS min_stock INT NOT NULL DEFAULT 10;
+DO $$ BEGIN
+    ALTER TABLE products ADD CONSTRAINT products_min_stock_check CHECK (min_stock >= 0);
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- Deliveries a manager marked as received (they add stock); the dashboard compares them with usage.
+CREATE TABLE IF NOT EXISTS restocks
+(
+    restock_id SERIAL PRIMARY KEY,
+    user_id INT NOT NULL REFERENCES users (user_id),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS restock_items
+(
+    restock_id INT NOT NULL REFERENCES restocks (restock_id) ON DELETE CASCADE,
+    product_id INT NOT NULL REFERENCES products (product_id),
+    quantity INT NOT NULL CHECK (quantity > 0),
+    PRIMARY KEY (restock_id, product_id)
+);
+
 /* <<< END OF WECLEAN APP ADDITIONS (new parts are added above this line) */
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO appuser;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO appuser;

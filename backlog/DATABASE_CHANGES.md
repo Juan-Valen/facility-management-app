@@ -100,3 +100,14 @@ set becoming overdue (holder + managers; rule in `overdueSQL`: the holder's shif
 |---|---|
 | `orders.client_id` + unique index (user_id, client_id) where not null | An order queued offline is retried with the same `Idempotency-Key`; the server returns the first order instead of placing a second one |
 | `key_checkouts.client_id` + unique index (user_id, client_id) where not null | Same for NFC/key check-outs queued offline. Returns are already idempotent (returning a key that is in is fine); task ticks are an upsert on (task_id, run_date) |
+
+## Part 9 — stock alerts & reorder
+
+| Change | Why |
+|---|---|
+| `products.min_stock INT NOT NULL DEFAULT 10` + CHECK ≥ 0 | Per-product low-stock line (was a hard-coded 10). `0 < stock < min_stock` is "low stock" in the filter, badge, `GET /products/low-stock` and the managers' low-stock notification |
+| `restocks` (id, user, created_at), `restock_items` (restock, product, quantity > 0) | A manager marks a delivery as received → stock goes up, and the delivery is logged (dashboard: usage vs. deliveries) |
+
+**For Juan:** the app's cart takes supplies *out* of the storeroom, so the "Suggested order" doesn't go into that cart (checking it out
+would lower stock further). It is its own list, prefilled with "refill to 2 × minimum", that a manager adjusts and then marks as
+received. If ordering from suppliers should go through the system (supplier_id on products), that is a follow-up.

@@ -50,6 +50,13 @@ class RetrofitRepository(private val service: WeCleanService = RetrofitClient.cr
         if (!r.isSuccessful) throw ApiHttpException(r.code(), r.errorBody()?.string())
     }
     override suspend fun getPendingOrders() = call { service.getPendingOrders() }
+    override suspend fun getLowStock() = call { service.getLowStock() }
+    override suspend fun setMinStock(productId: String, minStock: Int) =
+        call { service.setMinStock(productId, fi.metropolia.facilitymanagement.data.remote.MinStockRequest(minStock)) }
+    override suspend fun receiveRestock(items: Map<String, Int>) = call {
+        service.receiveRestock(fi.metropolia.facilitymanagement.data.remote.RestockRequest(
+            items.map { (id, q) -> fi.metropolia.facilitymanagement.data.remote.RestockLine(id, q) }))
+    }
     override suspend fun approveOrder(id: String) = call { service.approveOrder(id) }
     override suspend fun rejectOrder(id: String) = call { service.rejectOrder(id) }
 

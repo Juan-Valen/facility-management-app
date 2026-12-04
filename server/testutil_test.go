@@ -63,8 +63,8 @@ func setupDB(t *testing.T) {
 type testClient struct {
 	// headers are added to every request (e.g. Idempotency-Key).
 	headers map[string]string
-	t *testing.T
-	e *echo.Echo
+	t       *testing.T
+	e       *echo.Echo
 }
 
 func newTestClient(t *testing.T) *testClient {

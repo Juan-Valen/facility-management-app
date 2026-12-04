@@ -327,6 +327,15 @@ The link `weclean://nfc?tag=<UID>` opens the same flow (iOS Shortcuts NFC automa
 - Managers: `POST /areas/{id}/tasks {title}` → 201 checklist; `DELETE /tasks/{taskId}` → 204.
 - `GET /areas` now also returns `tasksDone` and `tasksTotal` for today.
 
+### Stock alerts & reorder (part 9)
+
+- Products now include `minStock` (default 10). Low stock = `0 < stock < minStock`; `?status=` filters use it.
+- `GET /products/low-stock` → products with `stock < minStock` (out of stock included), emptiest first, each with
+  `suggestedQuantity` = `max(1, 2 × minStock − stock)`.
+- `PUT /products/:id/min-stock {minStock: 0–100000}` → the product (managers).
+- `POST /restocks {items: [{productId, quantity 1–100000}]}` → 201 `{id, createdAt, totalQuantity}` (managers). All or nothing;
+  the same product twice is summed; unknown product → 404.
+
 ### Offline retries (part 8)
 
 `POST /cart/checkout` and `POST /keys/:id/checkout` accept an optional `Idempotency-Key` header (≤ 64 chars, per user).

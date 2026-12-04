@@ -36,6 +36,9 @@ import fi.metropolia.facilitymanagement.data.remote.SetQuantityRequest
 import fi.metropolia.facilitymanagement.data.remote.StartChatRequest
 import fi.metropolia.facilitymanagement.data.remote.UploadImageResponse
 import retrofit2.Response
+import fi.metropolia.facilitymanagement.data.remote.RestockRequest
+import fi.metropolia.facilitymanagement.data.remote.MinStockRequest
+import fi.metropolia.facilitymanagement.data.Restock
 import okhttp3.RequestBody
 import okhttp3.ResponseBody
 import retrofit2.http.Body
@@ -74,6 +77,15 @@ interface WeCleanService {
 
     @GET(Endpoints.ORDERS_PENDING)
     suspend fun getPendingOrders(): List<OrderSummary>
+
+    @GET(Endpoints.PRODUCTS_LOW_STOCK)
+    suspend fun getLowStock(): List<Product>
+
+    @PUT("products/{id}/min-stock")
+    suspend fun setMinStock(@Path("id") productId: String, @Body request: MinStockRequest): Product
+
+    @POST(Endpoints.RESTOCKS)
+    suspend fun receiveRestock(@Body request: RestockRequest): Restock
 
     @POST("orders/{id}/approve")
     suspend fun approveOrder(@Path("id") id: String): OrderSummary
