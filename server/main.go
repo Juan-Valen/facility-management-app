@@ -30,6 +30,10 @@ func main() {
 
 	fmt.Println("Successfully connected to PostgreSQL!")
 	e := newServer()
+	pusher = newFCMFromEnv() // nil unless FCM_PROJECT_ID + FCM_CREDENTIALS_FILE are set
+	jobs, stopJobs := context.WithCancel(context.Background())
+	defer stopJobs()
+	startJobs(jobs)
 
 	if err := e.Start(":" + Cfg.Port); err != nil {
 		e.Logger.Error("failed to start server", "error", err)

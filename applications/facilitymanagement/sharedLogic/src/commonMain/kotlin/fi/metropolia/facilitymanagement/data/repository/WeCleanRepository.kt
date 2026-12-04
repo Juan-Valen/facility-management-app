@@ -9,6 +9,9 @@ import fi.metropolia.facilitymanagement.data.Dates
 import fi.metropolia.facilitymanagement.data.KeyItem
 import fi.metropolia.facilitymanagement.data.MockData
 import fi.metropolia.facilitymanagement.data.Me
+import fi.metropolia.facilitymanagement.data.AppNotification
+import fi.metropolia.facilitymanagement.data.remote.DeviceRequest
+import fi.metropolia.facilitymanagement.data.remote.ReadNotificationsRequest
 import fi.metropolia.facilitymanagement.data.AreaTask
 import fi.metropolia.facilitymanagement.data.Checklist
 import fi.metropolia.facilitymanagement.data.remote.AddTaskRequest
@@ -80,6 +83,14 @@ interface WeCleanRepository {
     suspend fun getAreaStats(): Result<AreaStats>
     suspend fun logAudit(areaId: String, note: String? = null): Result<AuditResponse>
     suspend fun verifyKeyRing(keyRingId: String, nfcTag: String?): Result<KeyVerifyResponse>
+
+    // Notifications
+    /** Registers this device's push token (FCM) for the signed-in user. */
+    suspend fun registerDevice(token: String, platform: String): Result<Unit>
+    suspend fun unregisterDevice(token: String): Result<Unit>
+    /** Inbox: notifications newer than [after] (null = the latest), oldest first. */
+    suspend fun getNotifications(after: String?): Result<List<AppNotification>>
+    suspend fun markNotificationsRead(upTo: String): Result<Unit>
 
     // Task checklists
     /** The area's checklist for [date] (null = today on the server). */
@@ -153,6 +164,11 @@ class RemoteRepository(private val api: WeCleanApi = WeCleanApi()) : WeCleanRepo
     override suspend fun logAudit(areaId: String, note: String?) = call { api.logAudit(areaId, AuditRequest(note)) }
     override suspend fun verifyKeyRing(keyRingId: String, nfcTag: String?) =
         call { api.verifyKeyRing(keyRingId, KeyVerifyRequest(nfcTag)) }
+
+    override suspend fun registerDevice(token: String, platform: String) = call { api.registerDevice(DeviceRequest(token, platform)) }
+    override suspend fun unregisterDevice(token: String) = call { api.unregisterDevice(DeviceRequest(token)) }
+    override suspend fun getNotifications(after: String?) = call { api.getNotifications(after) }
+    override suspend fun markNotificationsRead(upTo: String) = call { api.markNotificationsRead(ReadNotificationsRequest(upTo)) }
 
     override suspend fun getChecklist(areaId: String, date: String?) = call { api.getChecklist(areaId, date) }
     override suspend fun addAreaTask(areaId: String, title: String) = call { api.addAreaTask(areaId, AddTaskRequest(title)) }
@@ -279,6 +295,7 @@ class MockRepository(
         if (!approve) orderLines[id].orEmpty().forEach { (p, q) -> stock[p] = (stock[p] ?: 0) + q }
         val decided = orders[i].copy(status = if (approve) "APPROVED" else "REJECTED")
         orders[i] = decided
+        notify("order_decided", "Order ${if (approve) "approved" else "rejected"}", "Your order ${decided.id} was ${decided.status.lowercase()}.")
         return ok(decided)
     }
 
@@ -334,6 +351,7 @@ class MockRepository(
         val order = OrderSummary("ORD-${++orderCounter}", status, now(), cart.values.sum(), Session.user?.name ?: "You")
         orders.add(0, order)
         orderLines[order.id] = cart.toMap()
+        if (order.isPending) notify("order_pending", "Order to approve", "${order.userName} ordered ${order.totalQuantity} item(s) (${order.id})")
         cart.clear()
         return ok(order)
     }
@@ -352,6 +370,25 @@ class MockRepository(
             ?: return fail("404 Unknown key ring")
         val verified = ring.present && (ring.nfcTag == null || ring.nfcTag == nfcTag)
         return ok(KeyVerifyResponse(keyRingId, verified))
+    }
+
+    // Notifications: demo data adds one when an order is placed or decided.
+    private val inbox = mutableListOf<AppNotification>()
+    val devices = mutableSetOf<String>()
+    private fun notify(kind: String, title: String, body: String) {
+        inbox += AppNotification("${inbox.size + 1}", kind, title, body, createdAt = now())
+    }
+
+    override suspend fun registerDevice(token: String, platform: String): Result<Unit> { devices += token; return ok(Unit) }
+    override suspend fun unregisterDevice(token: String): Result<Unit> { devices -= token; return ok(Unit) }
+    override suspend fun getNotifications(after: String?): Result<List<AppNotification>> {
+        val from = after?.toLongOrNull() ?: 0
+        return ok(inbox.filter { it.idNumber > from }.takeLast(50))
+    }
+    override suspend fun markNotificationsRead(upTo: String): Result<Unit> {
+        val n = upTo.toLongOrNull() ?: return fail("400 upTo")
+        for (i in inbox.indices) if (inbox[i].idNumber <= n) inbox[i] = inbox[i].copy(read = true)
+        return ok(Unit)
     }
 
     // Task checklists: each demo area gets the standard checklist.

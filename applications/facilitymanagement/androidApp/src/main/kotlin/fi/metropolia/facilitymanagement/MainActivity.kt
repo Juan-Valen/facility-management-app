@@ -31,7 +31,10 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handleLink(intent)
 
         setContent {
-            LoginFlow { signOut -> App(onSignOut = signOut) }
+            LoginFlow { signOut ->
+                androidx.compose.runtime.LaunchedEffect(Unit) { Push.start(applicationContext) }
+                App(onSignOut = signOut)
+            }
         }
     }
 

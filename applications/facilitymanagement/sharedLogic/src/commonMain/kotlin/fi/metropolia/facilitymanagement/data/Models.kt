@@ -73,6 +73,20 @@ data class Area(
     val tasksTotal: Int = 0,
 )
 
+/** A notification from the server inbox (chat, order, low stock, overdue key, shift soon). */
+@Serializable
+data class AppNotification(
+    val id: String,
+    val kind: String,
+    val title: String,
+    val body: String = "",
+    val data: Map<String, String> = emptyMap(),
+    val createdAt: String = "",
+    val read: Boolean = false,
+) {
+    val idNumber: Long get() = id.toLongOrNull() ?: 0
+}
+
 /** One task on an area's checklist, and whether it was done on the checklist's day. */
 @Serializable
 data class AreaTask(

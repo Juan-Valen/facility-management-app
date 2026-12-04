@@ -13,6 +13,8 @@ import fi.metropolia.facilitymanagement.data.remote.LoginRequest
 import fi.metropolia.facilitymanagement.data.remote.LoginResponse
 import fi.metropolia.facilitymanagement.data.remote.NewProductRequest
 import fi.metropolia.facilitymanagement.data.remote.NewShiftRequest
+import fi.metropolia.facilitymanagement.data.remote.DeviceRequest
+import fi.metropolia.facilitymanagement.data.remote.ReadNotificationsRequest
 import fi.metropolia.facilitymanagement.data.remote.AddTaskRequest
 import fi.metropolia.facilitymanagement.data.remote.TickTaskRequest
 import okhttp3.MediaType.Companion.toMediaType
@@ -83,6 +85,17 @@ class RetrofitRepository(private val service: WeCleanService = RetrofitClient.cr
     override suspend fun logAudit(areaId: String, note: String?) = call { service.logAudit(areaId, AuditRequest(note)) }
     override suspend fun verifyKeyRing(keyRingId: String, nfcTag: String?) =
         call { service.verifyKeyRing(keyRingId, KeyVerifyRequest(nfcTag)) }
+
+    override suspend fun registerDevice(token: String, platform: String) = noContent { service.registerDevice(DeviceRequest(token, platform)) }
+    override suspend fun unregisterDevice(token: String) = noContent { service.unregisterDevice(DeviceRequest(token)) }
+    override suspend fun getNotifications(after: String?) = call { service.getNotifications(after) }
+    override suspend fun markNotificationsRead(upTo: String) = noContent { service.markNotificationsRead(ReadNotificationsRequest(upTo)) }
+
+    /** For 204 endpoints (Response<Unit>): non-2xx becomes an ApiHttpException like everywhere else. */
+    private suspend fun noContent(block: suspend () -> retrofit2.Response<Unit>): Result<Unit> = call<Unit> {
+        val r = block()
+        if (!r.isSuccessful) throw ApiHttpException(r.code(), r.errorBody()?.string())
+    }
 
     override suspend fun getChecklist(areaId: String, date: String?) = call { service.getChecklist(areaId, date) }
     override suspend fun addAreaTask(areaId: String, title: String) = call { service.addAreaTask(areaId, AddTaskRequest(title)) }

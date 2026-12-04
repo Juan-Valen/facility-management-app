@@ -11,6 +11,9 @@ object AndroidPlatform {
     fun init(context: Context) {
         this.context = context.applicationContext
     }
+
+    /** The application context once [init] ran (for notifications etc. in other modules). */
+    fun appContext(): Context? = context
 }
 
 private class PrefsStore(private val prefs: SharedPreferences) : KeyValueStore {

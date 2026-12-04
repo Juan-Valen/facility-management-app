@@ -62,6 +62,13 @@ data class AddTaskRequest(val title: String)
 @Serializable
 data class TaskPhotoResponse(val photoId: String)
 
+/** POST/DELETE devices — push token of this device. */
+@Serializable
+data class DeviceRequest(val token: String, val platform: String = "")
+
+@Serializable
+data class ReadNotificationsRequest(val upTo: String)
+
 /** PUT keys/{id}/tag — puts an NFC tag (UID, uppercase hex) on a key set. */
 @Serializable
 data class RegisterTagRequest(val uid: String)

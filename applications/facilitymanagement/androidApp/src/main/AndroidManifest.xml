@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- NFC key rings (reader mode, UID only). Phones without NFC can still install the app. -->
     <uses-permission android:name="android.permission.NFC" />
+    <!-- Android 13+: show notifications (asked at first start). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
 
     <application
@@ -42,6 +44,14 @@
                 <data android:scheme="weclean" android:host="nfc" />
             </intent-filter>
         </activity>
+        <!-- FCM push (active only when the app is built with google-services.json). -->
+        <service
+            android:name=".WeCleanMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>

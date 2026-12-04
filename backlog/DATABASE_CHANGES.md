@@ -81,3 +81,15 @@ dashboard, change roles). If supervisors should have fewer rights, change `CanMa
 
 **⚠ Review:** checklists are per day (`run_date`), not per shift; a shift link is stored when one matches.
 If two shifts a day must each do the full checklist, the unique key should become `(task_id, shift_id)`.
+
+## Part 7 — notifications
+
+| Change | Why |
+|---|---|
+| `device_tokens` (token PK, user, platform android/ios, updated_at) + index | FCM push tokens. A token moves to whoever signs in on that phone; tokens FCM reports as dead are deleted |
+| `notifications` (BIGSERIAL id, user, kind, title, body, `data JSONB`, created_at, read_at) + index (user, id) | Every notification is stored. The apps poll it (`?after=<id>`) and show local notifications — this is how iOS gets them without APNs, and Android without Firebase |
+| `shifts.reminded_at`, `key_checkouts.overdue_notified_at` | "Sent once" markers for the every-minute jobs (shift in 30 min, overdue key) |
+
+Sent on: new chat message (other members), a cleaner's order (managers), an order approved/rejected (the orderer),
+a product crossing the low-stock line in a checkout (managers), shift starting within 30 min (the worker), a key
+set becoming overdue (holder + managers; rule in `overdueSQL`: the holder's shift that day has ended, or 12 h without a shift).

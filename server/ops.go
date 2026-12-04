@@ -361,6 +361,11 @@ func clearCartHandler(c *echo.Context) error {
 
 var errOutOfStock = errors.New("not enough stock")
 
+// lowStockLimit: below this a product is "low stock" (part 9 replaces it with products.min_stock).
+const lowStockLimit = 10
+
+func isLowStock(stock int) bool { return stock < lowStockLimit }
+
 // POST /api/cart/checkout — one transaction: lock the products, check stock, create the order, lower stock, empty the cart.
 func checkoutHandler(c *echo.Context) error {
 	u := currentUser(c)
@@ -393,17 +398,16 @@ func placeOrder(ctx context.Context, u *AuthUser) (OrderJSON, error) {
 	if err != nil {
 		return OrderJSON{}, err
 	}
-	type line struct{ product, qty int }
+	type line struct{ product, qty, stock int }
 	var lines []line
 	total := 0
 	for rows.Next() {
 		var l line
-		var stock int
-		if err := rows.Scan(&l.product, &l.qty, &stock); err != nil {
+		if err := rows.Scan(&l.product, &l.qty, &l.stock); err != nil {
 			rows.Close()
 			return OrderJSON{}, err
 		}
-		if l.qty > stock {
+		if l.qty > l.stock {
 			rows.Close()
 			return OrderJSON{}, errOutOfStock
 		}
@@ -434,15 +438,28 @@ func placeOrder(ctx context.Context, u *AuthUser) (OrderJSON, error) {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM cart_items WHERE user_id = $1`, u.ID); err != nil {
 		return OrderJSON{}, err
 	}
+	// Products this order took below the low-stock line (notify once, when crossing it).
+	var low []string
+	for _, l := range lines {
+		if isLowStock(l.stock) || !isLowStock(l.stock-l.qty) {
+			continue
+		}
+		var name string
+		if err := tx.QueryRowContext(ctx, `SELECT name FROM products WHERE product_id = $1`, l.product).Scan(&name); err != nil {
+			return OrderJSON{}, err
+		}
+		low = append(low, name)
+	}
 	if err := tx.Commit(); err != nil {
 		return OrderJSON{}, err
 	}
-	onOrderPlaced(ctx)
-	return OrderJSON{ID: fmt.Sprintf("ORD-%d", id), Status: status, CreatedAt: isoTime(created), TotalQuantity: total}, nil
+	order := OrderJSON{ID: fmt.Sprintf("ORD-%d", id), Status: status, CreatedAt: isoTime(created), TotalQuantity: total, UserName: u.Name}
+	onOrderPlaced(ctx, u, order, low)
+	return order, nil
 }
 
-// onOrderPlaced is a hook for low-stock notifications (part 7).
-var onOrderPlaced = func(ctx context.Context) {}
+// onOrderPlaced: notifications (part 7) — order to approve, products that just went low.
+var onOrderPlaced = func(ctx context.Context, u *AuthUser, o OrderJSON, lowStock []string) {}
 
 const orderSelect = `SELECT o.order_id, o.status, o.created_at, COALESCE((SELECT sum(quantity) FROM order_items oi WHERE oi.order_id = o.order_id), 0), u.name
 	FROM orders o JOIN users u ON u.user_id = o.user_id `

@@ -8,6 +8,7 @@ import fi.metropolia.facilitymanagement.data.ChatUser
 import fi.metropolia.facilitymanagement.data.Conversation
 import fi.metropolia.facilitymanagement.data.KeyItem
 import fi.metropolia.facilitymanagement.data.Me
+import fi.metropolia.facilitymanagement.data.AppNotification
 import fi.metropolia.facilitymanagement.data.Checklist
 import fi.metropolia.facilitymanagement.data.OrderSummary
 import fi.metropolia.facilitymanagement.data.UserSummary
@@ -193,6 +194,19 @@ class WeCleanApi(private val client: HttpClient = createHttpClient()) {
 
     suspend fun verifyKeyRing(keyRingId: String, request: KeyVerifyRequest): KeyVerifyResponse =
         client.post(Endpoints.keyRingVerify(keyRingId)) { setBody(request) }.body()
+
+    // Notifications
+    suspend fun registerDevice(request: DeviceRequest) {
+        client.post(Endpoints.DEVICES) { setBody(request) }
+    }
+    suspend fun unregisterDevice(request: DeviceRequest) {
+        client.delete(Endpoints.DEVICES) { setBody(request) }
+    }
+    suspend fun getNotifications(after: String?): List<AppNotification> =
+        client.get(Endpoints.NOTIFICATIONS) { if (after != null) parameter("after", after) }.body()
+    suspend fun markNotificationsRead(request: ReadNotificationsRequest) {
+        client.post(Endpoints.NOTIFICATIONS_READ) { setBody(request) }
+    }
 
     // Task checklists
     suspend fun getChecklist(areaId: String, date: String?): Checklist =

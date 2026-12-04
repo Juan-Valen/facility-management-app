@@ -327,6 +327,15 @@ The link `weclean://nfc?tag=<UID>` opens the same flow (iOS Shortcuts NFC automa
 - Managers: `POST /areas/{id}/tasks {title}` → 201 checklist; `DELETE /tasks/{taskId}` → 204.
 - `GET /areas` now also returns `tasksDone` and `tasksTotal` for today.
 
+### Notifications (part 7)
+
+- `POST /devices {token, platform: "android"|"ios"}` → 204; `DELETE /devices {token}` → 204.
+- `GET /notifications?after=<id>` → newest 50 newer than `after`, oldest first:
+  `[{id, kind, title, body, data: {conversationId|orderId|keyId|shiftId…}, createdAt, read}]`.
+  Kinds: `chat`, `order_pending`, `order_decided`, `low_stock`, `shift_soon`, `key_overdue`.
+- `POST /notifications/read {upTo}` → 204.
+- Push: when the server has `FCM_PROJECT_ID` + `FCM_CREDENTIALS_FILE`, the same notification is also sent with FCM HTTP v1.
+
 ### Chat (#21–#29)
 
 In-app chat between roles (Manager, Supervisor, Worker), one-to-one, WhatsApp-style.

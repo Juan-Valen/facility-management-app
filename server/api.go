@@ -67,6 +67,12 @@ func registerAPI(e *echo.Echo) {
 	api.POST("/task-photos", uploadTaskPhotoHandler)
 	api.GET("/task-photos/:id", getTaskPhotoHandler)
 
+	// Notifications (part 7)
+	api.POST("/devices", registerDeviceHandler)
+	api.DELETE("/devices", unregisterDeviceHandler)
+	api.GET("/notifications", getNotificationsHandler)
+	api.POST("/notifications/read", readNotificationsHandler)
+
 	// Chat (#21–#29)
 	api.GET("/chat/me", chatMeHandler)
 	api.GET("/chat/contacts", chatContactsHandler)

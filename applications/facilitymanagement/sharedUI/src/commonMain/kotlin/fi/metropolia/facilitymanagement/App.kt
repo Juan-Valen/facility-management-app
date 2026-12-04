@@ -25,6 +25,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.collectAsState
@@ -86,6 +92,24 @@ fun App(onSignOut: (() -> Unit)? = null) {
     // Role & permissions of the signed-in user (GET me); screens hide what the role can't do.
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { AppGraph.user.load(AppGraph.repository) }
+
+    // Notifications: ask once, then poll the inbox every 30 s while the app is in the foreground.
+    val askNotificationPermission = rememberNotificationPermission()
+    LaunchedEffect(Unit) { askNotificationPermission() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        AppGraph.notifications.suppress = { n ->
+            n.kind == "chat" && mainVm.uiState.value.selectedTab == MainTab.Chats &&
+                chatVm.uiState.value.openConversationId == n.data["conversationId"]
+        }
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val me = AppGraph.user.me.filterNotNull().first() // wait for GET me instead of skipping a round
+                AppGraph.notifications.poll(me.id)
+                delay(30_000)
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         DeepLinks.nfcTags.collect { tag ->

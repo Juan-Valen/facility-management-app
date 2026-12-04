@@ -182,7 +182,8 @@ func decideOrder(c *echo.Context, approve bool) error {
 	}
 	defer tx.Rollback()
 	var status string
-	err = tx.QueryRowContext(ctx, `SELECT status FROM orders WHERE order_id = $1 FOR UPDATE`, id).Scan(&status)
+	var owner int
+	err = tx.QueryRowContext(ctx, `SELECT status, user_id FROM orders WHERE order_id = $1 FOR UPDATE`, id).Scan(&status, &owner)
 	if errors.Is(err, sql.ErrNoRows) {
 		return httpErr(http.StatusNotFound, "unknown order")
 	}
@@ -211,9 +212,9 @@ func decideOrder(c *echo.Context, approve bool) error {
 	if err != nil || len(list) == 0 {
 		return internalError(c, errors.Join(err, errors.New("order vanished")))
 	}
-	onOrderDecided(list[0])
+	onOrderDecided(owner, list[0])
 	return c.JSON(http.StatusOK, list[0])
 }
 
 // onOrderDecided: notification hook (part 7).
-var onOrderDecided = func(o OrderJSON) {}
+var onOrderDecided = func(ownerID int, o OrderJSON) {}

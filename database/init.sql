@@ -599,6 +599,40 @@ CROSS JOIN (VALUES (1, 'Empty bins and replace liners'), (2, 'Wipe and disinfect
                    (5, 'Store chemicals safely and lock the cupboard')) AS t(position, title)
 WHERE NOT EXISTS (SELECT 1 FROM area_tasks x WHERE x.area_id = a.area_id);
 
+/* -- Part 7: notifications -- */
+-- Push tokens (FCM on Android; APNs later). A token belongs to one user; signing in elsewhere moves it.
+CREATE TABLE IF NOT EXISTS device_tokens
+(
+    token VARCHAR(4096) NOT NULL,
+    user_id INT NOT NULL,
+    platform VARCHAR(10) NOT NULL CHECK (platform IN ('android', 'ios')),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (token),
+    FOREIGN KEY (user_id) REFERENCES users(user_id)
+);
+CREATE INDEX IF NOT EXISTS device_tokens_by_user ON device_tokens (user_id);
+
+-- Every notification is also kept here: the app polls it and shows local notifications
+-- (iOS has no push without the paid Apple account; Android works without Firebase too).
+CREATE TABLE IF NOT EXISTS notifications
+(
+    notification_id BIGSERIAL NOT NULL,
+    user_id INT NOT NULL,
+    kind VARCHAR(30) NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    body VARCHAR(1000) NOT NULL DEFAULT '',
+    data JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    read_at TIMESTAMPTZ NULL,
+    PRIMARY KEY (notification_id),
+    FOREIGN KEY (user_id) REFERENCES users(user_id)
+);
+CREATE INDEX IF NOT EXISTS notifications_by_user ON notifications (user_id, notification_id);
+
+-- Sent-once markers for the reminder jobs.
+ALTER TABLE shifts ADD COLUMN IF NOT EXISTS reminded_at TIMESTAMPTZ NULL;
+ALTER TABLE key_checkouts ADD COLUMN IF NOT EXISTS overdue_notified_at TIMESTAMPTZ NULL;
+
 /* <<< END OF WECLEAN APP ADDITIONS (new parts are added above this line) */
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO appuser;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO appuser;

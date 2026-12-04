@@ -77,6 +77,7 @@ class UserSession {
 /** Manual DI: app-wide singletons. */
 object AppGraph {
     val user = UserSession()
+    val notifications by lazy { NotificationCenter() }
     val repository: WeCleanRepository get() = ServiceLocator.repository
     val chatRepository: ChatRepository get() = ChatServiceLocator.repository
     val messages = MessageBus()

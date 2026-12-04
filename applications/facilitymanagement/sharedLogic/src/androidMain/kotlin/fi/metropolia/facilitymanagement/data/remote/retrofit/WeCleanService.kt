@@ -8,6 +8,9 @@ import fi.metropolia.facilitymanagement.data.ChatUser
 import fi.metropolia.facilitymanagement.data.Conversation
 import fi.metropolia.facilitymanagement.data.KeyItem
 import fi.metropolia.facilitymanagement.data.Me
+import fi.metropolia.facilitymanagement.data.AppNotification
+import fi.metropolia.facilitymanagement.data.remote.DeviceRequest
+import fi.metropolia.facilitymanagement.data.remote.ReadNotificationsRequest
 import fi.metropolia.facilitymanagement.data.Checklist
 import fi.metropolia.facilitymanagement.data.remote.AddTaskRequest
 import fi.metropolia.facilitymanagement.data.remote.TickTaskRequest
@@ -38,6 +41,7 @@ import okhttp3.ResponseBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.HTTP
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -135,6 +139,18 @@ interface WeCleanService {
     suspend fun verifyKeyRing(@Path("keyRingId") keyRingId: String, @Body request: KeyVerifyRequest): KeyVerifyResponse
 
     // Keys
+    @POST(Endpoints.DEVICES)
+    suspend fun registerDevice(@Body request: DeviceRequest): Response<Unit>
+
+    @HTTP(method = "DELETE", path = Endpoints.DEVICES, hasBody = true)
+    suspend fun unregisterDevice(@Body request: DeviceRequest): Response<Unit>
+
+    @GET(Endpoints.NOTIFICATIONS)
+    suspend fun getNotifications(@Query("after") after: String?): List<AppNotification>
+
+    @POST(Endpoints.NOTIFICATIONS_READ)
+    suspend fun markNotificationsRead(@Body request: ReadNotificationsRequest): Response<Unit>
+
     @GET("areas/{id}/tasks")
     suspend fun getChecklist(@Path("id") areaId: String, @Query("date") date: String?): Checklist
 

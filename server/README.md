@@ -27,6 +27,8 @@ curl localhost:8080/api/health
 | `AUTH_MODE` | `dev` | `dev`: trust the `X-Dev-User: <email>` header (local only!). `entra`: validate Microsoft Entra tokens |
 | `DEV_USER_EMAIL` | `john.doe@example.com` | Dev mode user when the header is missing |
 | `DEV_DEFAULT_ROLE` | `Manager` | Role for users that dev mode creates on first sight |
+| `FCM_PROJECT_ID` | – | Firebase project id; with `FCM_CREDENTIALS_FILE` turns on push (FCM HTTP v1) |
+| `FCM_CREDENTIALS_FILE` | – | Path to the Firebase service-account JSON (**never commit it**). Without these two, notifications are only in the in-app inbox |
 
 In dev mode, debug builds of the app send the signed-in email as `X-Dev-User` (never a token over HTTP).
 
