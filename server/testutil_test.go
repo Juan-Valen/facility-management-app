@@ -55,9 +55,11 @@ func setupDB(t *testing.T) {
 	}
 	old, oldCfg := Db, Cfg
 	Db = db
+	oldEntra := entra
 	Cfg = defaultConfig()
 	Cfg.AuthMode = "dev"
-	t.Cleanup(func() { Db, Cfg = old, oldCfg })
+	Cfg.RateLimitRPS = 0 // handler tests fire many requests from one address; security_test turns it on
+	t.Cleanup(func() { Db, Cfg, entra = old, oldCfg, oldEntra })
 }
 
 type testClient struct {

@@ -1,7 +1,10 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"os"
+	"strconv"
 	"strings"
 )
 
@@ -16,6 +19,21 @@ type Config struct {
 	DevUserEmail string
 	// DevDefaultRole is the role given to users that dev mode creates on first sight.
 	DevDefaultRole string
+
+	// Entra (AUTH_MODE=entra, part 14): tenant id, accepted token audiences (the API's client id and/or
+	// "api://..." App ID URI) and, optionally, the delegated scope the token must carry.
+	EntraTenantID      string
+	EntraAudiences     []string
+	EntraRequiredScope string
+
+	// CORSOrigins are the web origins allowed to call the API from a browser. Empty: none (the mobile
+	// apps don't need CORS).
+	CORSOrigins []string
+	// RateLimitRPS / RateLimitBurst: requests per second per client IP; 0 turns the limit off.
+	RateLimitRPS   float64
+	RateLimitBurst int
+	// TrustProxy: take the client IP from X-Forwarded-For (only behind your own reverse proxy).
+	TrustProxy bool
 }
 
 // Cfg is set in main (and in tests).
@@ -28,6 +46,8 @@ func defaultConfig() Config {
 		AuthMode:       "dev",
 		DevUserEmail:   "john.doe@example.com",
 		DevDefaultRole: "Manager",
+		RateLimitRPS:   20,
+		RateLimitBurst: 60,
 	}
 }
 
@@ -38,7 +58,50 @@ func loadConfig() Config {
 	c.AuthMode = strings.ToLower(env("AUTH_MODE", c.AuthMode))
 	c.DevUserEmail = env("DEV_USER_EMAIL", c.DevUserEmail)
 	c.DevDefaultRole = env("DEV_DEFAULT_ROLE", c.DevDefaultRole)
+	c.EntraTenantID = env("ENTRA_TENANT_ID", "")
+	c.EntraAudiences = list(env("ENTRA_AUDIENCE", ""))
+	c.EntraRequiredScope = env("ENTRA_REQUIRED_SCOPE", "")
+	c.CORSOrigins = list(env("CORS_ALLOWED_ORIGINS", ""))
+	if v, err := strconv.ParseFloat(env("RATE_LIMIT_RPS", ""), 64); err == nil && v >= 0 {
+		c.RateLimitRPS = v
+	}
+	if v, err := strconv.Atoi(env("RATE_LIMIT_BURST", "")); err == nil && v > 0 {
+		c.RateLimitBurst = v
+	}
+	c.TrustProxy = env("TRUST_PROXY", "") == "true"
 	return c
+}
+
+// validate refuses settings that would leave the server open, so a misconfigured deploy fails at start.
+func (c Config) validate() error {
+	switch c.AuthMode {
+	case "dev":
+	case "entra":
+		if !uuidPattern.MatchString(c.EntraTenantID) {
+			return errors.New("AUTH_MODE=entra needs ENTRA_TENANT_ID (the directory/tenant GUID)")
+		}
+		if len(c.EntraAudiences) == 0 {
+			return errors.New("AUTH_MODE=entra needs ENTRA_AUDIENCE (the API's client id or api:// URI)")
+		}
+	default:
+		return fmt.Errorf("unknown AUTH_MODE %q (use dev or entra)", c.AuthMode)
+	}
+	for _, o := range c.CORSOrigins {
+		if o == "*" || !(strings.HasPrefix(o, "https://") || strings.HasPrefix(o, "http://localhost")) {
+			return fmt.Errorf("CORS_ALLOWED_ORIGINS: %q is not allowed (list exact https:// origins)", o)
+		}
+	}
+	return nil
+}
+
+func list(raw string) []string {
+	var out []string
+	for _, p := range strings.Split(raw, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func env(key, fallback string) string {

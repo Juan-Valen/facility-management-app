@@ -35,6 +35,10 @@ services:
       ENTRA_AUDIENCE: ${ENTRA_AUDIENCE:-}
       ENTRA_REQUIRED_SCOPE: ${ENTRA_REQUIRED_SCOPE:-}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+      RATE_LIMIT_RPS: ${RATE_LIMIT_RPS:-20}
+      RATE_LIMIT_BURST: ${RATE_LIMIT_BURST:-60}
+      # true only when a reverse proxy you run sets X-Forwarded-For.
+      TRUST_PROXY: ${TRUST_PROXY:-false}
       # Push (optional): mount the service-account file read-only and point FCM_CREDENTIALS_FILE at it.
       FCM_PROJECT_ID: ${FCM_PROJECT_ID:-}
       FCM_CREDENTIALS_FILE: ${FCM_CREDENTIALS_FILE:-}

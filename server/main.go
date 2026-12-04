@@ -19,6 +19,15 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "-healthcheck" {
 		os.Exit(runHealthcheck(Cfg.Port))
 	}
+	if err := Cfg.validate(); err != nil {
+		log.Fatal("configuration: ", err)
+	}
+	switch Cfg.AuthMode {
+	case "entra":
+		entra = newEntraValidator(Cfg.EntraTenantID, Cfg.EntraAudiences, Cfg.EntraRequiredScope)
+	case "dev":
+		log.Println("WARNING: AUTH_MODE=dev trusts the X-Dev-User header. Local development only; use AUTH_MODE=entra on any reachable server.")
+	}
 
 	// Assign the package-level Db (":=" here would shadow it and leave Db nil in the handlers).
 	var err error
@@ -53,15 +62,16 @@ func newServer() *echo.Echo {
 	e.GET("/", func(c *echo.Context) error {
 		return c.String(http.StatusOK, "Hello, World!\n")
 	})
-	// Juan's original endpoints (kept as they are; protected like the rest).
-	legacy := e.Group("", authMiddleware())
-	legacy.POST("/emails", emailsHandler)
+	// Juan's original endpoints (handlers kept as they are). Part 14: signed-in users with a known role
+	// only; listing emails, looking up user ids and creating users are for managers.
+	legacy := e.Group("", authMiddleware(), requireKnownRole())
+	legacy.POST("/emails", emailsHandler, requireManager())
 	legacy.POST("/areas", areasHandler)
 	legacy.POST("/products", productsHandler)
 	legacy.POST("/spots", keysHandler)
 	legacy.POST("/availableSpots", availableSpotsHandler)
-	legacy.POST("/userId", userIdHandler)
-	legacy.POST("/newUser", createUserHandler)
+	legacy.POST("/userId", userIdHandler, requireManager())
+	legacy.POST("/newUser", createUserHandler, requireManager())
 
 	registerAPI(e)
 	return e

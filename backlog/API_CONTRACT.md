@@ -72,10 +72,19 @@ Stack: Android → Retrofit 3.0.0 + OkHttp 5.5.1 · iOS → Ktor 3.6.1 (Darwin) 
 | 200 | OK (GET, actions) |
 | 201 | Created (`POST /cart/checkout`, `POST /areas/{id}/audits`) |
 | 400 | Invalid body / params |
-| 401 | Missing or invalid token |
+| 401 | Missing or invalid token (always `{"message": "sign in required"}`; the reason is only in the server log) |
+| 403 | Signed in, but the role can't do this |
 | 404 | Resource not found (e.g. unknown barcode) |
 | 409 | Conflict (cart quantity > stock, key already checked out) |
+| 413 | Body too large: 1 MB for JSON, 5 MB for photos (`POST /task-photos`, chat images) — part 14 |
+| 429 | Too many requests from this address (default 20/s, bursts of 60) — part 14 |
 | 500 | Server error |
+
+**Security (part 14).** In `AUTH_MODE=entra` every route except `GET /api/health` needs
+`Authorization: Bearer <MSAL access token>`; the server checks signature (tenant JWKS, RS256), issuer, tenant,
+audience, expiry and the required scope. Responses carry `nosniff`, `X-Frame-Options: DENY`, a strict CSP and
+`Referrer-Policy: no-referrer`; HSTS over HTTPS. No CORS unless `CORS_ALLOWED_ORIGINS` lists web origins.
+Juan's legacy routes (`/emails`, `/userId`, `/newUser`) are manager-only; the others need a known role.
 
 ---
 

@@ -37,6 +37,8 @@ schema was checked by applying `init.sql` to a brand-new database the same way t
 3. **Database password.** Use a strong `POSTGRES_PASSWORD`. Note for Juan: `database/init.sql` creates
    `appuser` with a password that is in git; change it (or drop that role) on any real server.
 4. **CORS.** The mobile apps need no CORS. Only set `CORS_ALLOWED_ORIGINS` if a web front end is added.
+   Behind the reverse proxy set `TRUST_PROXY=true` so rate limits are per phone, not per proxy; raise
+   `RATE_LIMIT_RPS`/`RATE_LIMIT_BURST` if a whole site works from one public IP.
 5. **Backups.** Back up the `db-data` volume (`pg_dump`) on a schedule.
 6. **Push (optional).** Create a Firebase project, download the service-account JSON to the server
    (outside git), mount it read-only into the container and set `FCM_PROJECT_ID` + `FCM_CREDENTIALS_FILE`.

@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"net/mail"
 	"strings"
@@ -49,7 +51,9 @@ func authMiddleware() echo.MiddlewareFunc {
 		return func(c *echo.Context) error {
 			id, err := identify(c)
 			if err != nil {
-				return httpErr(http.StatusUnauthorized, err.Error())
+				// The reason goes to the log (never the token); the client gets one generic message.
+				slog.Info("unauthenticated request", "path", c.Request().URL.Path, "reason", err.Error())
+				return httpErr(http.StatusUnauthorized, "sign in required")
 			}
 			ctx, cancel := dbCtx(c)
 			defer cancel()
@@ -71,6 +75,22 @@ func identify(c *echo.Context) (Identity, error) {
 			email = Cfg.DevUserEmail
 		}
 		return Identity{Email: strings.ToLower(email)}, nil
+	case "entra":
+		if entra == nil {
+			return Identity{}, errors.New("entra validator not set up")
+		}
+		token := bearerToken(c.Request())
+		if token == "" {
+			return Identity{}, errors.New("missing bearer token")
+		}
+		id, err := entra.Validate(c.Request().Context(), token)
+		if err != nil {
+			return Identity{}, fmt.Errorf("%w: %v", errInvalidToken, err)
+		}
+		if _, err := mail.ParseAddress(id.Email); err != nil {
+			return Identity{}, errors.New("the token has no usable email")
+		}
+		return id, nil
 	default:
 		return Identity{}, errors.New("authentication is not configured")
 	}

@@ -91,8 +91,6 @@ func registerAPI(e *echo.Echo) {
 	api.GET("/chat/conversations/:id/images/:imageId", chatImageHandler)
 }
 
-func installGlobalMiddleware(e *echo.Echo) {}
-
 func healthHandler(c *echo.Context) error {
 	ctx, cancel := dbCtx(c)
 	defer cancel()
