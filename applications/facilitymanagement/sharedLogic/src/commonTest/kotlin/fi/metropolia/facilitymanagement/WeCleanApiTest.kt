@@ -183,4 +183,29 @@ class WeCleanApiTest {
             calls
         )
     }
+
+    @Test
+    fun localDevServerGetsDevUserHeaderButNoToken() = runTest {
+        ApiConfig.baseUrl = "http://localhost:8080/api/"
+        ApiConfig.allowLocalHttp = true
+        try {
+            Session.authenticate(UserDto("id", "sam@weclean.fi", "")) { "secret-token" }
+            api { req ->
+                assertEquals("sam@weclean.fi", req.headers[ApiConfig.DEV_USER_HEADER])
+                assertEquals(null, req.headers[HttpHeaders.Authorization])
+                ok("[]")
+            }.getKeys()
+        } finally {
+            ApiConfig.allowLocalHttp = false
+        }
+    }
+
+    @Test
+    fun remoteServerNeverGetsDevUserHeader() = runTest {
+        Session.authenticate(UserDto("id", "sam@weclean.fi", "")) { "tok" }
+        api { req ->
+            assertEquals(null, req.headers[ApiConfig.DEV_USER_HEADER])
+            ok("[]")
+        }.getKeys()
+    }
 }

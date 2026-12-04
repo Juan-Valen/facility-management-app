@@ -66,6 +66,7 @@ private val ApiAuthorization = createClientPlugin("WeCleanAuthorization") {
         val open = path == base.encodedPath + Endpoints.LOGIN || path == base.encodedPath + Endpoints.HEALTH
         // Debug builds may use a local dev server over plain HTTP, without a token (never send one over HTTP).
         val localDev = target.protocol != URLProtocol.HTTPS && ApiConfig.isLocalDevServer(target.protocol.name, target.host)
+        if (localDev) ApiConfig.devUserHeader()?.let { request.headers.append(ApiConfig.DEV_USER_HEADER, it) }
         if (!open && !localDev) {
             require(target.protocol == URLProtocol.HTTPS) { "Authenticated API requests require HTTPS" }
             val provider = Session.accessToken

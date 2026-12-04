@@ -282,3 +282,71 @@ VALUES
     (12, 2, 'WWWWWW'),
     (12, 3, 'black and blue circle key');
 
+
+
+-- >>> WECLEAN APP ADDITIONS
+/* ======================================================================
+   WeClean app additions (Tanvir) — every DB change is listed in
+   backlog/DATABASE_CHANGES.md. Only ADDs tables/columns; Juan's tables
+   above are unchanged. Safe to run again (IF NOT EXISTS / WHERE NOT EXISTS),
+   so an existing database can be updated with:
+     sed -n '/^-- >>> WECLEAN APP ADDITIONS/,$p' database/init.sql | psql -d facility_management
+   ====================================================================== */
+
+/* -- Part 0: server for the app -- */
+ALTER TABLE users ADD COLUMN IF NOT EXISTS role VARCHAR(20) NOT NULL DEFAULT 'Worker';
+DO $$ BEGIN
+    ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('Manager', 'Supervisor', 'Worker'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS entra_oid UUID NULL UNIQUE;  -- "oid" claim of the sign-in token
+
+-- Central (warehouse) stock that the Supplies screen shows and orders draw from.
+-- areas_supplies.quantity stays the on-site stock per area.
+ALTER TABLE products ADD COLUMN IF NOT EXISTS stock INT NULL CHECK (stock >= 0);
+
+/* -- Seed data so the app has something to show (skipped if it already exists) -- */
+UPDATE users SET role = 'Manager'    WHERE email = 'john.doe@example.com';
+UPDATE users SET role = 'Supervisor' WHERE email = 'jane.smith@example.com';
+
+INSERT INTO suppliers (name, y_tunnus)
+SELECT v.name, v.y FROM (VALUES ('Kiilto Clean Oy', '201234-5'), ('Berner Oy', '109876-1')) AS v(name, y)
+WHERE NOT EXISTS (SELECT 1 FROM suppliers s WHERE s.name = v.name);
+
+-- EAN-13 barcodes with valid check digits.
+INSERT INTO products (barcode, supplier_id, name, details, type, unit, price, stock)
+SELECT v.barcode, (SELECT supplier_id FROM suppliers WHERE name = v.supplier), v.name, v.details, v.type, v.unit, v.price, v.stock
+FROM (VALUES
+    ('6430012345679', 'Kiilto Clean Oy', 'ViroGuard Broad-Spectrum Disinfectant', 'Ready-to-use virucidal spray. Contact time 60 s.', 'consumables', '1 L spray', 12.90, 18),
+    ('6430012345686', 'Kiilto Clean Oy', 'ViroGuard Surface Disinfectant', 'Surface disinfectant for non-porous surfaces.', 'consumables', '1 L trigger spray', 11.50, 24),
+    ('6430098765439', 'Kiilto Clean Oy', 'OxyBright Enzyme Deep Cleaner', 'Dilute 1:64 for daily use, 1:32 for heavy soil.', 'consumables', '5 gal', 64.00, 4),
+    ('6430011112227', 'Berner Oy', 'NitriSafe Nitrile Gloves (M)', 'EN 455 certified. Single use.', 'consumables', 'box of 100', 8.90, 120),
+    ('6430033334447', 'Berner Oy', 'CrystalView Glass Cleaner', 'Spray and wipe with a microfiber cloth.', 'consumables', '750 ml', 4.20, 45),
+    ('6430055556667', 'Berner Oy', 'FlexiMop Microfiber Mop Head', 'Machine washable up to 95 °C.', 'tools', '40 cm pad', 9.80, 0),
+    ('6430077778887', 'Berner Oy', 'HeavyDuty Waste Bags 125L', 'Tear-resistant, 40 µm.', 'consumables', 'roll of 25', 6.40, 9),
+    ('6430099990007', 'Kiilto Clean Oy', 'PureHands Alcohol Sanitizer', '70 % ethanol hand rub gel.', 'consumables', '500 ml pump', 5.60, 40),
+    ('6430044445552', 'Kiilto Clean Oy', 'BowlFresh Toilet Cleaner', 'Thick acidic gel for limescale.', 'consumables', '750 ml', 3.90, 30),
+    ('6430066667772', 'Kiilto Clean Oy', 'GlossGuard Floor Polish', 'Self-shining polish for vinyl floors.', 'consumables', '5 L', 39.00, 6),
+    ('6430088889992', 'Berner Oy', 'SoftDry Paper Towels', 'Two-ply, 150 sheets per roll.', 'consumables', 'pack of 12', 14.50, 60),
+    ('6430022223332', 'Berner Oy', 'CitroForce Degreaser', 'Kitchen degreaser for hoods and grills.', 'consumables', '1 L', 7.80, 2)
+) AS v(barcode, supplier, name, details, type, unit, price, stock)
+WHERE NOT EXISTS (SELECT 1 FROM products p WHERE TRIM(p.barcode) = v.barcode);
+
+-- Rows that existed before the stock column: start from the on-site quantities.
+UPDATE products p SET stock = COALESCE((SELECT SUM(s.quantity) FROM areas_supplies s WHERE s.product_id = p.product_id), 0)
+WHERE p.stock IS NULL;
+
+INSERT INTO areas_supplies (area_id, product_id, invoice, quantity, min, max)
+SELECT v.area_id, p.product_id, B'0', v.quantity, v.min, v.max
+FROM (VALUES
+    (1, '6430012345679', 10, 5, 20), (2, '6430012345679', 8, 5, 20), (3, '6430012345686', 18, 5, 30),
+    (2, '6430098765439', 6, 10, 30), (1, '6430011112227', 60, 20, 150), (4, '6430011112227', 60, 20, 150),
+    (5, '6430033334447', 45, 10, 60), (6, '6430077778887', 9, 10, 40), (7, '6430099990007', 40, 10, 60),
+    (1, '6430044445552', 3, 5, 15), (3, '6430022223332', 2, 4, 12), (11, '6430022223332', 1, 4, 12)
+) AS v(area_id, barcode, quantity, min, max)
+JOIN products p ON TRIM(p.barcode) = v.barcode
+WHERE EXISTS (SELECT 1 FROM areas a WHERE a.area_id = v.area_id)
+ON CONFLICT (area_id, product_id) DO NOTHING;
+
+/* <<< END OF WECLEAN APP ADDITIONS (new parts are added above this line) */
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO appuser;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO appuser;

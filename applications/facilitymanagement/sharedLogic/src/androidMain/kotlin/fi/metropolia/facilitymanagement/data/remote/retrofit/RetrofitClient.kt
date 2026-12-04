@@ -35,7 +35,10 @@ internal class AuthInterceptor : Interceptor {
             return chain.proceed(request)
         }
         // Debug builds may use a local dev server over plain HTTP, without a token (never send one over HTTP).
-        if (!url.isHttps && ApiConfig.isLocalDevServer(url.scheme, url.host)) return chain.proceed(request)
+        if (!url.isHttps && ApiConfig.isLocalDevServer(url.scheme, url.host)) {
+            val devUser = ApiConfig.devUserHeader() ?: return chain.proceed(request)
+            return chain.proceed(request.newBuilder().header(ApiConfig.DEV_USER_HEADER, devUser).build())
+        }
 
         if (!url.isHttps) throw ApiAuthException("Authenticated API requests require HTTPS")
         val provider = Session.accessToken

@@ -29,6 +29,14 @@ object ApiConfig {
     fun isLocalDevServer(scheme: String, host: String): Boolean =
         allowLocalHttp && scheme.equals("http", ignoreCase = true) && host.lowercase() in localDevHosts
 
+    /**
+     * Local dev server only: who the dev server should treat as signed in (it has no token over HTTP).
+     * The signed-in email; nothing secret. Never sent to a non-local server.
+     */
+    fun devUserHeader(): String? = Session.user?.name?.trim()?.takeIf { it.contains('@') && it.length <= 320 }
+
+    const val DEV_USER_HEADER = "X-Dev-User"
+
     // Delegated scope exposed by the WeClean backend in Entra. Required in remote mode.
     var apiScope: String = ""
 
