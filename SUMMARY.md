@@ -69,7 +69,7 @@ server settings in `server/README.md`; deployment in `backlog/DEPLOYMENT.md`.
 | **Paid Apple Developer account** | iOS NFC code (CoreNFC); `iosApp/iosApp/NFC.entitlements.example` | Add the NFC Tag Reading capability and sign with it. Until then iOS falls back to the Shortcuts automation (`weclean://nfc?tag=`) or typing the tag |
 | Paid Apple account | Notification code on iOS (local notifications work now) | APNs push, TestFlight / App Store distribution |
 | **Firebase project** | FCM push (Android + server sender) and Crashlytics, both off without `google-services.json`. The configured build was checked with a placeholder file (deleted) | Create the project, add `androidApp/google-services.json`. For server push, set `FCM_PROJECT_ID` + `FCM_CREDENTIALS_FILE`. iOS Firebase needs the SDK added in Xcode (not done: your `project.pbxproj` has local changes) |
-| **Hosting** | Dockerfile, compose, health probe, deploy checklist | Pick a host, put HTTPS in front, set `AUTH_MODE=entra`. **Docker isn't installed on this Mac**, so the image build is untested. The schema was checked on a fresh database the way the Postgres image runs it |
+| **Hosting** | Dockerfile, compose, health probe, deploy checklist | Pick a host, put HTTPS in front, set `AUTH_MODE=entra`. The Docker stack is tested locally (Colima): both containers healthy, schema + seed data loaded, health/role checks pass |
 | CI | `.github/workflows/ci.yml` | Runs on push. It uses the **committed** Gradle wrapper (9.6.0); your local upgrade to 9.9.3 is uncommitted, so commit it if you want CI on it |
 
 ## Smaller notes

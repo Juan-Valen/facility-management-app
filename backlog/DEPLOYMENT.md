@@ -8,6 +8,7 @@ for whoever owns the hosting, Firebase and Apple accounts.
 | File | What it does |
 |---|---|
 | `server/Dockerfile` | Builds the Go API into a small distroless image (no shell, runs as `nonroot`). `HEALTHCHECK` runs `/weclean-server -healthcheck`, which calls `/api/health` (that also pings the database). |
+| `database/Dockerfile` | `postgres:16` with `database/init.sql` baked in (no bind mount, so it also works on remote Docker hosts and with Colima when the repo is outside your home folder). |
 | `docker-compose.yml` | PostgreSQL 16 + the server. The database is created from `database/init.sql` the first time the volume is empty. Ports are bound to `127.0.0.1`. |
 | `.env.example` | The variables compose reads. Copy to `.env` (git-ignored) and fill in. |
 | `.github/workflows/ci.yml` | CI on every push/PR: Go vet/build/test against a Postgres service container, shared KMP tests + Android debug build (Ubuntu), iOS compile + iOS simulator tests (macOS runner). Needs no secrets. |
@@ -24,8 +25,24 @@ curl -H 'X-Dev-User: john.doe@example.com' http://127.0.0.1:8080/api/me   # dev 
 `init.sql` runs only on an empty volume. For an existing database apply just the app additions, as in
 `server/README.md` ("existing database"). To start from scratch: `docker compose down -v` (deletes the data).
 
-Docker was not installed on the machine this was written on, so the image build itself is untested; the
-schema was checked by applying `init.sql` to a brand-new database the same way the Postgres image does.
+Tested on macOS (Apple silicon) with Colima: both containers become healthy, `/api/health` is 200,
+the schema has 28 tables and the seed data, role checks answer 403, and the server image is ~22 MB and
+runs as `nonroot`. After changing `init.sql`, rebuild with `docker compose down -v && docker compose up --build`.
+
+### Docker on a Mac without Docker Desktop
+
+```sh
+brew install docker docker-compose docker-buildx colima
+mkdir -p ~/.docker/cli-plugins
+ln -sfn /opt/homebrew/opt/docker-compose/bin/docker-compose ~/.docker/cli-plugins/docker-compose
+ln -sfn /opt/homebrew/opt/docker-buildx/bin/docker-buildx ~/.docker/cli-plugins/docker-buildx
+colima start --cpu 2 --memory 4      # stop with: colima stop
+```
+
+If `colima start` keeps failing while downloading its VM image (connection reset), download the image
+with a resumable `curl -C -` and start with `colima start --disk-image <file>.raw.gz`.
+
+The stack uses port 8080, the same as `go run .` in `server/`: stop one before starting the other.
 
 ## Production checklist
 

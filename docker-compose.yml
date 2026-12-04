@@ -5,7 +5,7 @@
 # Ports are bound to 127.0.0.1: put a TLS reverse proxy in front for anything public (backlog/DEPLOYMENT.md).
 services:
   db:
-    image: postgres:16
+    build: ./database   # postgres:16 + database/init.sql (see database/Dockerfile)
     restart: unless-stopped
     environment:
       # No POSTGRES_DB: database/init.sql creates facility_management itself (and the appuser role).
@@ -13,7 +13,6 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     volumes:
       - db-data:/var/lib/postgresql/data
-      - ./database/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d facility_management"]
       interval: 5s
