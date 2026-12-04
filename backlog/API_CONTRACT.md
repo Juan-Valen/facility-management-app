@@ -327,6 +327,12 @@ The link `weclean://nfc?tag=<UID>` opens the same flow (iOS Shortcuts NFC automa
 - Managers: `POST /areas/{id}/tasks {title}` → 201 checklist; `DELETE /tasks/{taskId}` → 204.
 - `GET /areas` now also returns `tasksDone` and `tasksTotal` for today.
 
+### Offline retries (part 8)
+
+`POST /cart/checkout` and `POST /keys/:id/checkout` accept an optional `Idempotency-Key` header (≤ 64 chars, per user).
+A repeat with the same key returns the first result with **200** instead of acting again (201 the first time).
+The apps send one with every checkout, so a reply lost on a bad connection or a write queued offline is safe to retry.
+
 ### Notifications (part 7)
 
 - `POST /devices {token, platform: "android"|"ios"}` → 204; `DELETE /devices {token}` → 204.

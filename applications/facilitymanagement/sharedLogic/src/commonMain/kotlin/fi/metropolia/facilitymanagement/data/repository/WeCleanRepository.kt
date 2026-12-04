@@ -70,7 +70,8 @@ interface WeCleanRepository {
     suspend fun setCartQuantity(productId: String, quantity: Int): Result<Cart>
     suspend fun removeFromCart(productId: String): Result<Cart>
     suspend fun clearCart(): Result<Cart>
-    suspend fun checkout(): Result<OrderSummary>
+    /** [clientId] makes a retry return the first order (Idempotency-Key; offline queue). */
+    suspend fun checkout(clientId: String? = null): Result<OrderSummary>
     suspend fun getOrders(): Result<List<OrderSummary>>
     /** Managers: cleaners' orders waiting for approval. */
     suspend fun getPendingOrders(): Result<List<OrderSummary>>
@@ -107,7 +108,7 @@ interface WeCleanRepository {
 
     // Keys
     suspend fun getKeys(): Result<List<KeyItem>>
-    suspend fun checkoutKey(keyId: String): Result<KeyItem>
+    suspend fun checkoutKey(keyId: String, clientId: String? = null): Result<KeyItem>
     suspend fun returnKey(keyId: String): Result<KeyItem>
     /** NFC scan: Success(null) = no key set has this tag (HTTP 404). [uid] is uppercase hex, see NfcTag. */
     suspend fun findKeyByTag(uid: String): Result<KeyItem?>
@@ -156,7 +157,7 @@ class RemoteRepository(private val api: WeCleanApi = WeCleanApi()) : WeCleanRepo
         call { api.setCartQuantity(productId, SetQuantityRequest(quantity)) }
     override suspend fun removeFromCart(productId: String) = call { api.removeFromCart(productId) }
     override suspend fun clearCart() = call { api.clearCart() }
-    override suspend fun checkout() = call { api.checkout() }
+    override suspend fun checkout(clientId: String?) = call { api.checkout(clientId) }
     override suspend fun getOrders() = call { api.getOrders() }
 
     override suspend fun getAreas() = call { api.getAreas() }
@@ -180,8 +181,8 @@ class RemoteRepository(private val api: WeCleanApi = WeCleanApi()) : WeCleanRepo
     override suspend fun downloadTaskPhoto(photoId: String) = call { api.downloadTaskPhoto(photoId) }
 
     override suspend fun getKeys() = call { api.getKeys() }
-    override suspend fun checkoutKey(keyId: String) =
-        call { api.checkoutKey(keyId, KeyCheckoutRequest(Session.user?.id ?: error("Not logged in"))) }
+    override suspend fun checkoutKey(keyId: String, clientId: String?) =
+        call { api.checkoutKey(keyId, KeyCheckoutRequest(Session.user?.id ?: error("Not logged in")), clientId) }
     override suspend fun returnKey(keyId: String) = call { api.returnKey(keyId) }
     override suspend fun findKeyByTag(uid: String): Result<KeyItem?> = try {
         Result.success(api.getKeyByTag(uid))
@@ -343,7 +344,11 @@ class MockRepository(
         return ok(cartSnapshot())
     }
 
-    override suspend fun checkout(): Result<OrderSummary> {
+    private val ordersByClientId = mutableMapOf<String, OrderSummary>()
+    private val keyClientIds = mutableSetOf<String>()
+
+    override suspend fun checkout(clientId: String?): Result<OrderSummary> {
+        clientId?.let { id -> ordersByClientId[id]?.let { return ok(it) } }
         if (cart.isEmpty()) return fail("400 Cart is empty")
         if (cart.any { (id, qty) -> qty > (stock[id] ?: 0) }) return fail("409 Not enough stock")
         cart.forEach { (id, qty) -> stock[id] = (stock[id] ?: 0) - qty }
@@ -353,6 +358,7 @@ class MockRepository(
         orderLines[order.id] = cart.toMap()
         if (order.isPending) notify("order_pending", "Order to approve", "${order.userName} ordered ${order.totalQuantity} item(s) (${order.id})")
         cart.clear()
+        clientId?.let { ordersByClientId[it] = order }
         return ok(order)
     }
 
@@ -457,8 +463,9 @@ class MockRepository(
     // Keys
     override suspend fun getKeys() = ok(keys.values.toList())
 
-    override suspend fun checkoutKey(keyId: String): Result<KeyItem> {
+    override suspend fun checkoutKey(keyId: String, clientId: String?): Result<KeyItem> {
         val key = keys[keyId] ?: return fail("404 Unknown key")
+        if (clientId != null && !keyClientIds.add(clientId)) return ok(key) // a retry
         if (key.checkedOutBy != null) return fail("409 Already checked out by ${key.checkedOutBy}")
         val updated = key.copy(checkedOutBy = Session.user?.name ?: "You")
         keys[keyId] = updated
@@ -488,6 +495,7 @@ class MockRepository(
 object ServiceLocator {
     val repository: WeCleanRepository by lazy {
         if (ApiConfig.useMockData) MockRepository(latencyMs = 400)
-        else BackendRepository(server = createRemoteRepository())
+        // Offline mode: cached reads + queued writes on top of the server.
+        else fi.metropolia.facilitymanagement.data.offline.OfflineRepository(BackendRepository(server = createRemoteRepository()))
     }
 }

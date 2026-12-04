@@ -141,6 +141,8 @@ data class OrderSummary(
     val userName: String = "",
 ) {
     val isPending: Boolean get() = status == "PENDING"
+    /** Placed offline, not on the server yet. */
+    val isQueued: Boolean get() = status == "QUEUED"
 }
 
 /** Roles from the server: Manager and Supervisor manage, Worker is a cleaner. */

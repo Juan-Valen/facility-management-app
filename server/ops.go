@@ -361,6 +361,15 @@ func clearCartHandler(c *echo.Context) error {
 
 var errOutOfStock = errors.New("not enough stock")
 
+// idempotencyKey: optional "Idempotency-Key" header (the app's client id for a queued offline write).
+func idempotencyKey(c *echo.Context) (string, error) {
+	k := strings.TrimSpace(c.Request().Header.Get("Idempotency-Key"))
+	if len(k) > 64 {
+		return "", httpErr(http.StatusBadRequest, "Idempotency-Key must be at most 64 characters")
+	}
+	return k, nil
+}
+
 // lowStockLimit: below this a product is "low stock" (part 9 replaces it with products.min_stock).
 const lowStockLimit = 10
 
@@ -369,9 +378,28 @@ func isLowStock(stock int) bool { return stock < lowStockLimit }
 // POST /api/cart/checkout — one transaction: lock the products, check stock, create the order, lower stock, empty the cart.
 func checkoutHandler(c *echo.Context) error {
 	u := currentUser(c)
+	clientID, err := idempotencyKey(c)
+	if err != nil {
+		return err
+	}
 	ctx, cancel := dbCtx(c)
 	defer cancel()
-	order, err := placeOrder(ctx, u)
+	if clientID != "" {
+		// A retry of an order that went through: answer with that order.
+		list, err := queryOrders(ctx, `WHERE o.user_id = $1 AND o.client_id = $2`, u.ID, clientID)
+		if err != nil {
+			return internalError(c, err)
+		}
+		if len(list) > 0 {
+			return c.JSON(http.StatusOK, list[0])
+		}
+	}
+	order, err := placeOrder(ctx, u, clientID)
+	if isUniqueViolation(err) { // the same retry raced us
+		if list, qerr := queryOrders(ctx, `WHERE o.user_id = $1 AND o.client_id = $2`, u.ID, clientID); qerr == nil && len(list) > 0 {
+			return c.JSON(http.StatusOK, list[0])
+		}
+	}
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return httpErr(http.StatusBadRequest, "the cart is empty")
@@ -386,7 +414,7 @@ func checkoutHandler(c *echo.Context) error {
 // orderStatusFor: orders start as PLACED (part 5 makes Workers' orders wait for approval).
 var orderStatusFor = func(u *AuthUser) string { return "PLACED" }
 
-func placeOrder(ctx context.Context, u *AuthUser) (OrderJSON, error) {
+func placeOrder(ctx context.Context, u *AuthUser, clientID string) (OrderJSON, error) {
 	tx, err := Db.BeginTx(ctx, nil)
 	if err != nil {
 		return OrderJSON{}, err
@@ -424,7 +452,7 @@ func placeOrder(ctx context.Context, u *AuthUser) (OrderJSON, error) {
 	var id int
 	var created time.Time
 	status := orderStatusFor(u)
-	if err := tx.QueryRowContext(ctx, `INSERT INTO orders (user_id, status) VALUES ($1, $2) RETURNING order_id, created_at`, u.ID, status).Scan(&id, &created); err != nil {
+	if err := tx.QueryRowContext(ctx, `INSERT INTO orders (user_id, status, client_id) VALUES ($1, $2, NULLIF($3, '')) RETURNING order_id, created_at`, u.ID, status, clientID).Scan(&id, &created); err != nil {
 		return OrderJSON{}, err
 	}
 	for _, l := range lines {
@@ -576,6 +604,10 @@ func checkoutKeyHandler(c *echo.Context) error {
 		return err
 	}
 	u := currentUser(c)
+	clientID, err := idempotencyKey(c)
+	if err != nil {
+		return err
+	}
 	ctx, cancel := dbCtx(c)
 	defer cancel()
 	k, err := findKeySet(ctx, id)
@@ -585,10 +617,20 @@ func checkoutKeyHandler(c *echo.Context) error {
 	if k == nil {
 		return httpErr(http.StatusNotFound, "unknown key set")
 	}
+	if clientID != "" {
+		var done bool
+		if err := Db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM key_checkouts WHERE user_id = $1 AND client_id = $2 AND set_id = $3)`,
+			u.ID, clientID, id).Scan(&done); err != nil {
+			return internalError(c, err)
+		}
+		if done { // a retry: the checkout already happened (the key may be back by now)
+			return c.JSON(http.StatusOK, k.KeyItemJSON)
+		}
+	}
 	if k.CheckedOutBy != nil {
 		return httpErr(http.StatusConflict, "already checked out by "+*k.CheckedOutBy)
 	}
-	_, err = Db.ExecContext(ctx, `INSERT INTO key_checkouts (set_id, user_id) VALUES ($1, $2)`, id, u.ID)
+	_, err = Db.ExecContext(ctx, `INSERT INTO key_checkouts (set_id, user_id, client_id) VALUES ($1, $2, NULLIF($3, ''))`, id, u.ID, clientID)
 	if isUniqueViolation(err) {
 		return httpErr(http.StatusConflict, "already checked out")
 	}

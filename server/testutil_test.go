@@ -61,6 +61,8 @@ func setupDB(t *testing.T) {
 }
 
 type testClient struct {
+	// headers are added to every request (e.g. Idempotency-Key).
+	headers map[string]string
 	t *testing.T
 	e *echo.Echo
 }
@@ -100,6 +102,9 @@ func (tc *testClient) do(user, method, path string, body any) *httptest.Response
 	}
 	if user != "" {
 		req.Header.Set("X-Dev-User", user)
+	}
+	for k, v := range tc.headers {
+		req.Header.Set(k, v)
 	}
 	rec := httptest.NewRecorder()
 	tc.e.ServeHTTP(rec, req)

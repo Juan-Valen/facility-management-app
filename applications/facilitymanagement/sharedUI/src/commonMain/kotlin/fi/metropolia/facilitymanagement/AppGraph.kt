@@ -81,4 +81,7 @@ object AppGraph {
     val repository: WeCleanRepository get() = ServiceLocator.repository
     val chatRepository: ChatRepository get() = ChatServiceLocator.repository
     val messages = MessageBus()
+    /** Offline state and queued writes; null with demo data (nothing to sync). */
+    val connectivity: fi.metropolia.facilitymanagement.data.offline.Connectivity?
+        get() = repository as? fi.metropolia.facilitymanagement.data.offline.Connectivity
 }

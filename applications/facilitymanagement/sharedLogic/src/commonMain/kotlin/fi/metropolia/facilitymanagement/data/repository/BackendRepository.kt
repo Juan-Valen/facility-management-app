@@ -36,7 +36,7 @@ class BackendRepository(private val server: WeCleanRepository) : WeCleanReposito
     override suspend fun setCartQuantity(productId: String, quantity: Int) = server.setCartQuantity(productId, quantity).explained()
     override suspend fun removeFromCart(productId: String) = server.removeFromCart(productId).explained()
     override suspend fun clearCart() = server.clearCart().explained()
-    override suspend fun checkout() = server.checkout().explained()
+    override suspend fun checkout(clientId: String?) = server.checkout(clientId).explained()
     override suspend fun getOrders() = server.getOrders().explained()
     override suspend fun getPendingOrders() = server.getPendingOrders().explained()
     override suspend fun approveOrder(id: String) = server.approveOrder(id).explained()
@@ -62,7 +62,7 @@ class BackendRepository(private val server: WeCleanRepository) : WeCleanReposito
     override suspend fun downloadTaskPhoto(photoId: String) = server.downloadTaskPhoto(photoId).explained()
 
     override suspend fun getKeys() = server.getKeys().explained()
-    override suspend fun checkoutKey(keyId: String) = server.checkoutKey(keyId).explained()
+    override suspend fun checkoutKey(keyId: String, clientId: String?) = server.checkoutKey(keyId, clientId).explained()
     override suspend fun returnKey(keyId: String) = server.returnKey(keyId).explained()
     override suspend fun findKeyByTag(uid: String) = server.findKeyByTag(uid).explained()
     override suspend fun registerKeyTag(keyId: String, uid: String) = server.registerKeyTag(keyId, uid).explained()

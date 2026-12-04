@@ -27,6 +27,7 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
@@ -42,6 +43,9 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 
 /** Native clients use MSAL to acquire a backend token; the legacy login endpoint returns one directly. */
+/** Header that makes a retried write (offline queue) return its first result. */
+const val IDEMPOTENCY_KEY = "Idempotency-Key"
+
 object Session {
     internal var accessToken: (suspend () -> String)? = null
     var token: String? = null
@@ -176,7 +180,8 @@ class WeCleanApi(private val client: HttpClient = createHttpClient()) {
 
     suspend fun clearCart(): Cart = client.delete(Endpoints.CART).body()
 
-    suspend fun checkout(): OrderSummary = client.post(Endpoints.CART_CHECKOUT).body()
+    suspend fun checkout(clientId: String? = null): OrderSummary =
+        client.post(Endpoints.CART_CHECKOUT) { if (clientId != null) header(IDEMPOTENCY_KEY, clientId) }.body()
 
     // Orders
     suspend fun getOrders(): List<OrderSummary> = client.get(Endpoints.ORDERS).body()
@@ -230,8 +235,11 @@ class WeCleanApi(private val client: HttpClient = createHttpClient()) {
     // Keys
     suspend fun getKeys(): List<KeyItem> = client.get(Endpoints.KEYS).body()
 
-    suspend fun checkoutKey(keyId: String, request: KeyCheckoutRequest): KeyItem =
-        client.post(Endpoints.keyCheckout(keyId)) { setBody(request) }.body()
+    suspend fun checkoutKey(keyId: String, request: KeyCheckoutRequest, clientId: String? = null): KeyItem =
+        client.post(Endpoints.keyCheckout(keyId)) {
+            setBody(request)
+            if (clientId != null) header(IDEMPOTENCY_KEY, clientId)
+        }.body()
 
     suspend fun returnKey(keyId: String): KeyItem = client.post(Endpoints.keyReturn(keyId)).body()
 

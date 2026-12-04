@@ -633,6 +633,14 @@ CREATE INDEX IF NOT EXISTS notifications_by_user ON notifications (user_id, noti
 ALTER TABLE shifts ADD COLUMN IF NOT EXISTS reminded_at TIMESTAMPTZ NULL;
 ALTER TABLE key_checkouts ADD COLUMN IF NOT EXISTS overdue_notified_at TIMESTAMPTZ NULL;
 
+/* -- Part 8: offline mode -- */
+-- Writes queued offline are retried; the client's id (Idempotency-Key header) makes a retry return the
+-- first result instead of ordering twice or checking a key out twice.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS client_id VARCHAR(64) NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS orders_client_id ON orders (user_id, client_id) WHERE client_id IS NOT NULL;
+ALTER TABLE key_checkouts ADD COLUMN IF NOT EXISTS client_id VARCHAR(64) NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS key_checkouts_client_id ON key_checkouts (user_id, client_id) WHERE client_id IS NOT NULL;
+
 /* <<< END OF WECLEAN APP ADDITIONS (new parts are added above this line) */
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO appuser;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO appuser;

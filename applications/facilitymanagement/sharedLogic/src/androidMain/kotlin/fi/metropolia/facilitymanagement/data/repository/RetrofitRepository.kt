@@ -77,7 +77,7 @@ class RetrofitRepository(private val service: WeCleanService = RetrofitClient.cr
         call { service.setCartQuantity(productId, SetQuantityRequest(quantity)) }
     override suspend fun removeFromCart(productId: String) = call { service.removeFromCart(productId) }
     override suspend fun clearCart() = call { service.clearCart() }
-    override suspend fun checkout() = call { service.checkout() }
+    override suspend fun checkout(clientId: String?) = call { service.checkout(clientId) }
     override suspend fun getOrders() = call { service.getOrders() }
 
     override suspend fun getAreas() = call { service.getAreas() }
@@ -111,8 +111,8 @@ class RetrofitRepository(private val service: WeCleanService = RetrofitClient.cr
     override suspend fun downloadTaskPhoto(photoId: String) = call { service.downloadTaskPhoto(photoId).use { it.bytes() } }
 
     override suspend fun getKeys() = call { service.getKeys() }
-    override suspend fun checkoutKey(keyId: String) =
-        call { service.checkoutKey(keyId, KeyCheckoutRequest(Session.user?.id ?: error("Not logged in"))) }
+    override suspend fun checkoutKey(keyId: String, clientId: String?) =
+        call { service.checkoutKey(keyId, KeyCheckoutRequest(Session.user?.id ?: error("Not logged in")), clientId) }
     override suspend fun returnKey(keyId: String) = call { service.returnKey(keyId) }
     override suspend fun findKeyByTag(uid: String): Result<KeyItem?> =
         call<KeyItem?> { service.getKeyByTag(uid) }

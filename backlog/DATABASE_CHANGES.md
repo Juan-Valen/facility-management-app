@@ -93,3 +93,10 @@ If two shifts a day must each do the full checklist, the unique key should becom
 Sent on: new chat message (other members), a cleaner's order (managers), an order approved/rejected (the orderer),
 a product crossing the low-stock line in a checkout (managers), shift starting within 30 min (the worker), a key
 set becoming overdue (holder + managers; rule in `overdueSQL`: the holder's shift that day has ended, or 12 h without a shift).
+
+## Part 8 — offline mode
+
+| Change | Why |
+|---|---|
+| `orders.client_id` + unique index (user_id, client_id) where not null | An order queued offline is retried with the same `Idempotency-Key`; the server returns the first order instead of placing a second one |
+| `key_checkouts.client_id` + unique index (user_id, client_id) where not null | Same for NFC/key check-outs queued offline. Returns are already idempotent (returning a key that is in is fine); task ticks are an upsert on (task_id, run_date) |

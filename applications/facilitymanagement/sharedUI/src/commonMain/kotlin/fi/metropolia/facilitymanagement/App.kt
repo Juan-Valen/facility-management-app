@@ -26,6 +26,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
+import fi.metropolia.facilitymanagement.data.offline.bannerText
+import kotlinx.coroutines.flow.flowOf
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -111,6 +119,26 @@ fun App(onSignOut: (() -> Unit)? = null) {
         }
     }
 
+    // Offline mode: retry queued writes every 15 s while open; tell the user about refused ones.
+    val connectivity = AppGraph.connectivity
+    val offlineBanner by remember(connectivity) { connectivity?.bannerText() ?: flowOf(null) }.collectAsState(null)
+    LaunchedEffect(connectivity, lifecycle) {
+        connectivity ?: return@LaunchedEffect
+        launch { connectivity.problems.collect { AppGraph.messages.show(it) } }
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val wasOffline = connectivity.offline.value
+                if (wasOffline) AppGraph.repository.isReachable() // clears the flag once the server answers
+                if (connectivity.pendingChanges.value > 0) connectivity.syncNow()
+                if (wasOffline && !connectivity.offline.value) {
+                    // Back online: reload the screens so they show the server's data again.
+                    shiftsVm.refresh(); suppliesVm.refresh(); areasVm.refresh(); keysVm.refresh()
+                }
+                delay(15_000)
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         DeepLinks.nfcTags.collect { tag ->
             DeepLinks.consumed()
@@ -188,7 +216,9 @@ fun App(onSignOut: (() -> Unit)? = null) {
                 }
             }
         ) { innerPadding ->
-            Box(Modifier.fillMaxSize().padding(innerPadding)) {
+            Column(Modifier.fillMaxSize().padding(innerPadding)) {
+            offlineBanner?.let { OfflineBanner(it) }
+            Box(Modifier.fillMaxSize()) {
                 when {
                     nav.showSettings -> SettingsScreen(settingsVm, onBack = mainVm::closeSettings, onSignOut = onSignOut)
                     nav.showCart -> CartScreen(suppliesVm, onBack = mainVm::closeCart)
@@ -208,7 +238,20 @@ fun App(onSignOut: (() -> Unit)? = null) {
                     LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter), color = WeColors.Teal)
                 }
             }
+            }
         }
     }
 }
 
+/** "Offline – changes will sync" strip under the header; read out by TalkBack/VoiceOver when it changes. */
+@Composable
+internal fun OfflineBanner(text: String) {
+    Text(
+        text,
+        color = WeColors.PurpleFg,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier.fillMaxWidth().background(WeColors.PurpleBg).padding(horizontal = 16.dp, vertical = 8.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}

@@ -176,6 +176,7 @@ private fun OrderRow(order: OrderSummary) {
             }
             when (order.status) {
                 "PENDING" -> StatusChip("Waiting for approval", WeColors.BlueBg, WeColors.BlueFg)
+                "QUEUED" -> StatusChip("Waiting to sync", WeColors.PurpleBg, WeColors.PurpleFg)
                 "REJECTED" -> StatusChip("Rejected", WeColors.RedBg, WeColors.RedFg)
                 else -> StatusChip("Approved", WeColors.GreenBg, WeColors.GreenFg)
             }

@@ -41,6 +41,7 @@ import okhttp3.ResponseBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.HTTP
 import retrofit2.http.POST
 import retrofit2.http.PUT
@@ -119,7 +120,7 @@ interface WeCleanService {
     suspend fun clearCart(): Cart
 
     @POST(Endpoints.CART_CHECKOUT)
-    suspend fun checkout(): OrderSummary
+    suspend fun checkout(@Header("Idempotency-Key") clientId: String? = null): OrderSummary
 
     // Orders
     @GET(Endpoints.ORDERS)
@@ -176,7 +177,11 @@ interface WeCleanService {
     suspend fun getKeys(): List<KeyItem>
 
     @POST("keys/{keyId}/checkout")
-    suspend fun checkoutKey(@Path("keyId") keyId: String, @Body request: KeyCheckoutRequest): KeyItem
+    suspend fun checkoutKey(
+        @Path("keyId") keyId: String,
+        @Body request: KeyCheckoutRequest,
+        @Header("Idempotency-Key") clientId: String? = null,
+    ): KeyItem
 
     @POST("keys/{keyId}/return")
     suspend fun returnKey(@Path("keyId") keyId: String): KeyItem

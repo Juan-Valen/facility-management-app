@@ -257,7 +257,8 @@ class SuppliesViewModel(
                         .onSuccess { order ->
                             _uiState.update { it.copy(cart = Cart(), orders = listOf(order) + it.orders) }
                             messages.show(
-                                if (order.isPending) "Order ${order.id} sent for approval (${order.totalQuantity} items)"
+                                if (order.isQueued) "Offline: the order (${order.totalQuantity} items) is sent when you're back online"
+                                else if (order.isPending) "Order ${order.id} sent for approval (${order.totalQuantity} items)"
                                 else "Order ${order.id} placed (${order.totalQuantity} items)"
                             )
                             if (_uiState.value.canApprove) loadPendingOrders()
