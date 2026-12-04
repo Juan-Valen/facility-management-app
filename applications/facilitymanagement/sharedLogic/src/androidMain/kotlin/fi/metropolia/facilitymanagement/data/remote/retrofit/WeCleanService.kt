@@ -20,6 +20,7 @@ import fi.metropolia.facilitymanagement.data.remote.KeyVerifyResponse
 import fi.metropolia.facilitymanagement.data.remote.LoginRequest
 import fi.metropolia.facilitymanagement.data.remote.LoginResponse
 import fi.metropolia.facilitymanagement.data.remote.NewProductRequest
+import fi.metropolia.facilitymanagement.data.remote.RegisterTagRequest
 import fi.metropolia.facilitymanagement.data.remote.SendMessageRequest
 import fi.metropolia.facilitymanagement.data.remote.SetQuantityRequest
 import fi.metropolia.facilitymanagement.data.remote.StartChatRequest
@@ -114,6 +115,12 @@ interface WeCleanService {
 
     @POST("keys/{keyId}/return")
     suspend fun returnKey(@Path("keyId") keyId: String): KeyItem
+
+    @GET("keys/by-tag/{uid}")
+    suspend fun getKeyByTag(@Path("uid") uid: String): KeyItem
+
+    @PUT("keys/{keyId}/tag")
+    suspend fun registerKeyTag(@Path("keyId") keyId: String, @Body request: RegisterTagRequest): KeyItem
 
     // Chat
     @GET(Endpoints.CHAT_ME)

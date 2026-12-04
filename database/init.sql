@@ -347,6 +347,15 @@ JOIN products p ON TRIM(p.barcode) = v.barcode
 WHERE EXISTS (SELECT 1 FROM areas a WHERE a.area_id = v.area_id)
 ON CONFLICT (area_id, product_id) DO NOTHING;
 
+/* -- Part 1: NFC key rings --
+   The NTAG215 sticker is on the key ring, which is a row of `sets` (the keys in `keys` hang on it),
+   so the UID goes on sets. Uppercase hex without separators, e.g. 04A23B1C5D6E80. */
+ALTER TABLE sets ADD COLUMN IF NOT EXISTS nfc_uid VARCHAR(32) NULL UNIQUE;
+UPDATE sets SET nfc_uid = '04A23B1C5D6E80' WHERE spot = 1 AND set = 1 AND nfc_uid IS NULL
+    AND NOT EXISTS (SELECT 1 FROM sets WHERE nfc_uid = '04A23B1C5D6E80');
+UPDATE sets SET nfc_uid = '04B7C2D91A3F80' WHERE spot = 1 AND set = 2 AND nfc_uid IS NULL
+    AND NOT EXISTS (SELECT 1 FROM sets WHERE nfc_uid = '04B7C2D91A3F80');
+
 /* <<< END OF WECLEAN APP ADDITIONS (new parts are added above this line) */
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO appuser;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO appuser;

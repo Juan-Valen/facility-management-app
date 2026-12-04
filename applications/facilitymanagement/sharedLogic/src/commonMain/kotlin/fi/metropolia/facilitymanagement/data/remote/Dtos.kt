@@ -39,6 +39,10 @@ data class KeyCheckoutRequest(val employeeId: String)
 @Serializable
 data class ApiError(val message: String)
 
+/** PUT keys/{id}/tag — puts an NFC tag (UID, uppercase hex) on a key set. */
+@Serializable
+data class RegisterTagRequest(val uid: String)
+
 /** POST products — a scanned product that isn't in WeClean yet. */
 @Serializable
 data class NewProductRequest(val barcode: String, val name: String, val description: String = "", val stock: Int = 0)

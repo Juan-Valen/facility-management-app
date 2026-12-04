@@ -1,7 +1,9 @@
 package fi.metropolia.facilitymanagement.data.repository
 
 import fi.metropolia.facilitymanagement.data.Barcodes
+import fi.metropolia.facilitymanagement.data.KeyItem
 import fi.metropolia.facilitymanagement.data.Product
+import fi.metropolia.facilitymanagement.data.remote.RegisterTagRequest
 import fi.metropolia.facilitymanagement.data.StockStatus
 import fi.metropolia.facilitymanagement.data.remote.AddToCartRequest
 import fi.metropolia.facilitymanagement.data.remote.AuditRequest
@@ -71,6 +73,10 @@ class RetrofitRepository(private val service: WeCleanService = RetrofitClient.cr
     override suspend fun checkoutKey(keyId: String) =
         call { service.checkoutKey(keyId, KeyCheckoutRequest(Session.user?.id ?: error("Not logged in"))) }
     override suspend fun returnKey(keyId: String) = call { service.returnKey(keyId) }
+    override suspend fun findKeyByTag(uid: String): Result<KeyItem?> =
+        call<KeyItem?> { service.getKeyByTag(uid) }
+            .recoverCatching { e -> if (e is ApiHttpException && e.code == 404) null else throw e }
+    override suspend fun registerKeyTag(keyId: String, uid: String) = call { service.registerKeyTag(keyId, RegisterTagRequest(uid)) }
 
     /** Wraps every call; HTTP errors keep their status code in the message (e.g. "HTTP 409"). */
     private inline fun <T> call(block: () -> T): Result<T> = try {

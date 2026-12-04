@@ -41,6 +41,9 @@ fun startIosSession(id: String, name: String, actions: IosAccountActions) {
 
 fun endIosSession() = Session.clear()
 
+/** Called from SwiftUI `.onOpenURL`: true if it was a WeClean link (e.g. weclean://nfc?tag=04A23B1C5D6E80). */
+fun handleDeepLink(url: String): Boolean = DeepLinks.open(url)
+
 @OptIn(ExperimentalNativeApi::class)
 fun MainViewController(actions: IosAccountActions, scanner: IosBarcodeScanner, photos: IosPhotoPicker): UIViewController {
     // Debug builds may use the local dev server (http://localhost:8080) from the Simulator.

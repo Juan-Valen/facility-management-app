@@ -22,6 +22,13 @@ Please review especially the rows marked **⚠ review**.
 | `products.stock INT NULL CHECK (stock >= 0)` **⚠ review** | Central/warehouse stock shown in Supplies; orders draw from it. `areas_supplies.quantity` stays the on-site stock per area. Existing rows are filled from the sum of `areas_supplies.quantity` |
 | Seed: 2 suppliers, 12 products with valid EAN-13 barcodes, `areas_supplies` rows, roles for john.doe (Manager) and jane.smith (Supervisor) | So the app has data |
 
+## Part 1 — NFC key rings
+
+| Change | Why |
+|---|---|
+| `sets.nfc_uid VARCHAR(32) NULL UNIQUE` **⚠ review** | The NTAG215 sticker is on the key ring. In your schema a ring is a `sets` row (the `keys` rows hang on it) and the app's "key" is a set, so the UID goes on `sets`, not on `keys`. Uppercase hex, e.g. `04A23B1C5D6E80`. `sets.rfid` is untouched and still matches lookups for sets without a tag |
+| Seed: sets 1.1 and 1.2 get demo UIDs `04A23B1C5D6E80`, `04B7C2D91A3F80` | Demo / deep-link testing |
+
 Server-side notes:
 - The server reads `DATABASE_URL` (no password in the code any more).
 - Your original routes (`POST /areas`, `/products`, `/spots`, …) are unchanged. The app uses the new `/api/...` routes.

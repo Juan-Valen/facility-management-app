@@ -208,4 +208,24 @@ class WeCleanApiTest {
             ok("[]")
         }.getKeys()
     }
+
+    @Test
+    fun keyByTagNotFoundIsNull() = runTest {
+        val repo = RemoteRepository(api { req ->
+            assertEquals("/api/keys/by-tag/04FFFFFFFFFFFF", req.url.encodedPath)
+            respond("""{"message":"unknown tag"}""", HttpStatusCode.NotFound, jsonHeaders)
+        })
+        assertEquals(null, repo.findKeyByTag("04FFFFFFFFFFFF").getOrThrow())
+    }
+
+    @Test
+    fun registerKeyTagSendsUid() = runTest {
+        val key = api { req ->
+            assertEquals(HttpMethod.Put, req.method)
+            assertEquals("/api/keys/7/tag", req.url.encodedPath)
+            assertEquals("""{"uid":"04A23B1C5D6E80"}""", req.bodyText())
+            ok("""{"id":"7","name":"K","tag":"04A23B1C5D6E80","area":"A"}""")
+        }.registerKeyTag("7", fi.metropolia.facilitymanagement.data.remote.RegisterTagRequest("04A23B1C5D6E80"))
+        assertEquals("04A23B1C5D6E80", key.tag)
+    }
 }

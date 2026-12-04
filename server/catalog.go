@@ -372,7 +372,7 @@ func loadKeySets(ctx context.Context, extra string, args ...any) ([]keySet, erro
 	}
 	rows, err := Db.QueryContext(ctx, `
 		SELECT st.set_id, st.name, COALESCE(st.spot, 0), COALESCE(st.set, 0),
-		       COALESCE(st.rfid, ''), COALESCE(a.name, ''), COALESCE(a.area_id, 0),
+		       COALESCE(st.nfc_uid, st.rfid, ''), COALESCE(a.name, ''), COALESCE(a.area_id, 0),
 		       NULL::text
 		FROM sets st
 		LEFT JOIN spots sp ON sp.spot = st.spot

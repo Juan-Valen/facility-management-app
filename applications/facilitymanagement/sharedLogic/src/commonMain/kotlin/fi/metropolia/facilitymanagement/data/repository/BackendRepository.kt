@@ -156,6 +156,12 @@ class BackendRepository(
         return Result.success(key.copy(checkedOutBy = who))
     }
 
+    override suspend fun findKeyByTag(uid: String): Result<KeyItem?> =
+        server.findKeyByTag(uid).explained().map { k -> k?.let { it.copy(checkedOutBy = checkedOut[it.id] ?: it.checkedOutBy) } }
+
+    override suspend fun registerKeyTag(keyId: String, uid: String): Result<KeyItem> =
+        server.registerKeyTag(keyId, uid).explained().map { it.copy(checkedOutBy = checkedOut[it.id] ?: it.checkedOutBy) }
+
     override suspend fun returnKey(keyId: String): Result<KeyItem> {
         val key = getKeys().getOrElse { return Result.failure(it) }.firstOrNull { it.id == keyId } ?: return fail("404 Unknown key")
         checkedOut.remove(keyId)

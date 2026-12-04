@@ -1,5 +1,6 @@
 package fi.metropolia.facilitymanagement
 
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
@@ -23,9 +24,22 @@ class MainActivity : ComponentActivity() {
             requestPermissions(arrayOf(LOCAL_NETWORK), 1)
         }
 
+        if (savedInstanceState == null) handleLink(intent)
+
         setContent {
             LoginFlow { signOut -> App(onSignOut = signOut) }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleLink(intent)
+    }
+
+    /** weclean://nfc?tag=<UID> → NFC screen with that tag. */
+    private fun handleLink(intent: Intent?) {
+        val url = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString ?: return
+        DeepLinks.open(url)
     }
 }
 

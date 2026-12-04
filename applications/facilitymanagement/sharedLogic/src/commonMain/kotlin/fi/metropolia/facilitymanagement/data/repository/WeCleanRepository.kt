@@ -20,6 +20,8 @@ import fi.metropolia.facilitymanagement.data.remote.KeyCheckoutRequest
 import fi.metropolia.facilitymanagement.data.remote.KeyVerifyRequest
 import fi.metropolia.facilitymanagement.data.remote.KeyVerifyResponse
 import fi.metropolia.facilitymanagement.data.remote.NewProductRequest
+import fi.metropolia.facilitymanagement.data.remote.RegisterTagRequest
+import fi.metropolia.facilitymanagement.data.NfcTag
 import fi.metropolia.facilitymanagement.data.remote.Session
 import fi.metropolia.facilitymanagement.data.remote.SetQuantityRequest
 import fi.metropolia.facilitymanagement.data.remote.WeCleanApi
@@ -59,6 +61,10 @@ interface WeCleanRepository {
     suspend fun getKeys(): Result<List<KeyItem>>
     suspend fun checkoutKey(keyId: String): Result<KeyItem>
     suspend fun returnKey(keyId: String): Result<KeyItem>
+    /** NFC scan: Success(null) = no key set has this tag (HTTP 404). [uid] is uppercase hex, see NfcTag. */
+    suspend fun findKeyByTag(uid: String): Result<KeyItem?>
+    /** "Scan to register": puts the tag [uid] on key set [keyId] (409 if another set has it). */
+    suspend fun registerKeyTag(keyId: String, uid: String): Result<KeyItem>
 
     /** true if this data source can be used right now (a server must be running; demo data always can). */
     suspend fun isReachable(): Boolean = true
@@ -108,6 +114,16 @@ class RemoteRepository(private val api: WeCleanApi = WeCleanApi()) : WeCleanRepo
     override suspend fun checkoutKey(keyId: String) =
         call { api.checkoutKey(keyId, KeyCheckoutRequest(Session.user?.id ?: error("Not logged in"))) }
     override suspend fun returnKey(keyId: String) = call { api.returnKey(keyId) }
+    override suspend fun findKeyByTag(uid: String): Result<KeyItem?> = try {
+        Result.success(api.getKeyByTag(uid))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: ClientRequestException) {
+        if (e.response.status == HttpStatusCode.NotFound) Result.success(null) else Result.failure(e)
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+    override suspend fun registerKeyTag(keyId: String, uid: String) = call { api.registerKeyTag(keyId, RegisterTagRequest(uid)) }
 
     private inline fun <T> call(block: () -> T): Result<T> = try {
         Result.success(block())
@@ -246,6 +262,18 @@ class MockRepository(private val latencyMs: Long = 0) : WeCleanRepository {
     override suspend fun returnKey(keyId: String): Result<KeyItem> {
         val key = keys[keyId] ?: return fail("404 Unknown key")
         val updated = key.copy(checkedOutBy = null)
+        keys[keyId] = updated
+        return ok(updated)
+    }
+
+    override suspend fun findKeyByTag(uid: String): Result<KeyItem?> =
+        ok(keys.values.firstOrNull { NfcTag.normalize(it.tag.removePrefix("#")) == NfcTag.normalize(uid) })
+
+    override suspend fun registerKeyTag(keyId: String, uid: String): Result<KeyItem> {
+        val key = keys[keyId] ?: return fail("404 Unknown key")
+        if (!NfcTag.isUid(uid)) return fail("400 Not a tag UID")
+        if (keys.values.any { it.id != keyId && it.tag == uid }) return fail("409 Tag already registered to another key set")
+        val updated = key.copy(tag = uid)
         keys[keyId] = updated
         return ok(updated)
     }

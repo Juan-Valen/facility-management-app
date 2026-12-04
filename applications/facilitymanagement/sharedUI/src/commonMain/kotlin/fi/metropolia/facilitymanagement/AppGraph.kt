@@ -1,5 +1,6 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.data.NfcTag
 import fi.metropolia.facilitymanagement.data.repository.ChatRepository
 import fi.metropolia.facilitymanagement.data.repository.ChatServiceLocator
 import fi.metropolia.facilitymanagement.data.repository.ServiceLocator
@@ -28,6 +29,24 @@ open class MessageBus {
     /** Called once a message is on screen, so it isn't replayed again (e.g. after rotation). */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun markShown() = _messages.resetReplayCache()
+}
+
+/**
+ * Links that open the app: `weclean://nfc?tag=<UID>` (the iOS Shortcuts NFC automation used while the
+ * app has no NFC entitlement) runs the same flow as a real scan. Android and iOS pass the URL to [open].
+ */
+object DeepLinks {
+    private val _nfcTags = MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 4)
+    val nfcTags: SharedFlow<String> = _nfcTags.asSharedFlow()
+
+    /** true if the URL was a WeClean link and was handled. */
+    fun open(url: String): Boolean {
+        val tag = NfcTag.fromDeepLink(url) ?: return false
+        return _nfcTags.tryEmit(tag)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun consumed() = _nfcTags.resetReplayCache()
 }
 
 /** Manual DI: app-wide singletons. */

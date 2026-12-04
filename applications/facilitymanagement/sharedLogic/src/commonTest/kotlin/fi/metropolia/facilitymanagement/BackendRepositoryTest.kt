@@ -25,6 +25,7 @@ private class FakeServer(var up: Boolean, val failing: Boolean = false) : WeClea
             keyRings = listOf(KeyRing("set-1", "Key set 1.1", "Reception", KeyKind.NfcRing, nfcTag = "1234"))))
     )
     override suspend fun getKeys() = Result.success(listOf(KeyItem("set-1", "Key set 1.1", "1234", "Helsinki Central Office")))
+    override suspend fun findKeyByTag(uid: String) = Result.success(getKeys().getOrThrow().firstOrNull { it.tag == uid })
 }
 
 private val catalog = MockRepository()
@@ -83,5 +84,22 @@ class BackendRepositoryTest {
         repo.getAreas()
         assertTrue(repo.verifyKeyRing("set-1", "1234").getOrThrow().verified)
         assertTrue(!repo.verifyKeyRing("set-1", "9999").getOrThrow().verified)
+    }
+
+    @Test
+    fun nfcLookupShowsWhoHasTheKeyOnThisDevice() = runTest {
+        val repo = BackendRepository(FakeServer(up = true), MockRepository(), clock = { now })
+        repo.checkoutKey("set-1").getOrThrow()
+        assertEquals("You", repo.findKeyByTag("1234").getOrThrow()!!.checkedOutBy)
+        assertNull(repo.findKeyByTag("04FFFFFFFFFFFF").getOrThrow())
+    }
+
+    @Test
+    fun nfcLookupWhenServerIsDownSaysSo() = runTest {
+        val down = object : WeCleanRepository by FakeServer(up = false) {
+            override suspend fun findKeyByTag(uid: String) = Result.failure<KeyItem?>(Exception("connect refused"))
+        }
+        val repo = BackendRepository(down, MockRepository(), clock = { now })
+        assertEquals(SERVER_DOWN, repo.findKeyByTag("1234").exceptionOrNull()?.message)
     }
 }

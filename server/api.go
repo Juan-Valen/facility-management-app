@@ -26,6 +26,8 @@ func registerAPI(e *echo.Echo) {
 	api.GET("/products/barcode/:barcode", getProductByBarcodeHandler)
 	api.GET("/products/:id", getProductHandler)
 	api.GET("/keys", getKeysHandler)
+	api.GET("/keys/by-tag/:uid", getKeyByTagHandler)
+	api.PUT("/keys/:id/tag", registerKeyTagHandler)
 }
 
 func installGlobalMiddleware(e *echo.Echo) {}

@@ -20,7 +20,6 @@ data class KeysUiState(
     val keys: List<KeyItem> = emptyList(),
     val isLoading: Boolean = false,
     val busyIds: Set<String> = emptySet(),
-    val nfcScanning: Boolean = false,
 ) {
     val visibleKeys: List<KeyItem>
         get() {
@@ -50,9 +49,6 @@ class KeysViewModel(
 
     fun onQueryChange(query: String) = _uiState.update { it.copy(query = query) }
     fun setFilter(filter: KeyFilter?) = _uiState.update { it.copy(filter = filter ?: KeyFilter.All) }
-
-    // TODO: wire platform NFC (Android NfcAdapter / iOS CoreNFC) via expect/actual
-    fun toggleNfcScan() = _uiState.update { it.copy(nfcScanning = !it.nfcScanning) }
 
     fun refresh() {
         viewModelScope.launch {

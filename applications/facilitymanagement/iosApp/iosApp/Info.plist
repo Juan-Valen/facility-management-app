@@ -4,8 +4,16 @@
 <dict>
 	<key>NSCameraUsageDescription</key>
     <string>Scan supply barcodes and take photos to send in WeClean chats.</string>
+    <key>NFCReaderUsageDescription</key>
+    <string>Scan the NFC tag on a key ring to check keys out and return them.</string>
     <key>CFBundleURLTypes</key>
-    <array><dict><key>CFBundleURLSchemes</key><array><string>msauth.$(PRODUCT_BUNDLE_IDENTIFIER)</string></array></dict></array>
+    <array>
+        <dict><key>CFBundleURLSchemes</key><array><string>msauth.$(PRODUCT_BUNDLE_IDENTIFIER)</string></array></dict>
+        <dict>
+            <key>CFBundleURLName</key><string>fi.metropolia.facilitymanagement.nfc</string>
+            <key>CFBundleURLSchemes</key><array><string>weclean</string></array>
+        </dict>
+    </array>
     <key>LSApplicationQueriesSchemes</key>
     <array><string>msauthv2</string><string>msauthv3</string></array>
     <key>NSAppTransportSecurity</key>

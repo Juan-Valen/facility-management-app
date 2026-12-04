@@ -187,6 +187,11 @@ class WeCleanApi(private val client: HttpClient = createHttpClient()) {
 
     suspend fun returnKey(keyId: String): KeyItem = client.post(Endpoints.keyReturn(keyId)).body()
 
+    suspend fun getKeyByTag(uid: String): KeyItem = client.get(Endpoints.keyByTag(uid)).body()
+
+    suspend fun registerKeyTag(keyId: String, request: RegisterTagRequest): KeyItem =
+        client.put(Endpoints.keyTag(keyId)) { setBody(request) }.body()
+
     // Chat
     suspend fun getChatMe(): ChatUser = client.get(Endpoints.CHAT_ME).body()
 

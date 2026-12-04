@@ -30,10 +30,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fi.metropolia.facilitymanagement.data.KeyItem
 
-private const val NFC_SCAN_AVAILABLE = false
-
 @Composable
-internal fun KeysScreen(vm: KeysViewModel) {
+internal fun KeysScreen(vm: KeysViewModel, onOpenNfc: () -> Unit) {
     val state by vm.uiState.collectAsState()
     val filterOptions = remember { KeyFilter.entries.map { FilterOption(it.label, if (it == KeyFilter.All) null else it) } }
     val keys = state.visibleKeys
@@ -50,18 +48,13 @@ internal fun KeysScreen(vm: KeysViewModel) {
             )
         }
         item(key = "nfc", contentType = "scan") {
-            // Real NFC (Android NfcAdapter / iOS CoreNFC) isn't wired yet: show the card, but disabled
-            // so it doesn't look like it works. Flip NFC_SCAN_AVAILABLE when the platform code lands.
+            // Opens the NFC screen (scan, look up, check out / return / verify, register tags).
             ScanCard(
                 icon = Icons.Filled.Nfc,
-                buttonText = if (state.nfcScanning) "Cancel Scan" else "Tap to NFC Scan",
-                onScan = vm::toggleNfcScan,
-                statusText = when {
-                    !NFC_SCAN_AVAILABLE -> "NFC scanning is coming soon"
-                    state.nfcScanning -> "Hold the phone near the key tag…"
-                    else -> null
-                },
-                enabled = NFC_SCAN_AVAILABLE,
+                buttonText = "Tap to NFC Scan",
+                onScan = onOpenNfc,
+                statusText = "Scan a key ring to check it out or return it",
+                compact = true,
             )
         }
         if (keys.isEmpty()) {

@@ -104,6 +104,8 @@ Stack: Android → Retrofit 3.0.0 + OkHttp 5.5.1 · iOS → Ktor 3.6.1 (Darwin) 
 | 18 | GET | `keys` | Keys | `getKeys()` |
 | 19 | POST | `keys/{keyId}/checkout` | Keys: Check out | `checkoutKey()` |
 | 20 | POST | `keys/{keyId}/return` | Keys: Return key | `returnKey()` |
+| 20a | GET | `keys/by-tag/{uid}` | NFC: scanned tag → key set | `findKeyByTag()` |
+| 20b | PUT | `keys/{keyId}/tag` | NFC: scan to register a tag | `registerKeyTag()` |
 
 When each one is called:
 - **Launch:** #2 (current week), #4, #7, #13, #14, #15, #18.
@@ -280,6 +282,18 @@ Request `{ "employeeId": "u1" }` (from `Session.user.id`) → returns the update
 ### 20. `POST /keys/{keyId}/return`
 No body → returns the updated `KeyItem` with `checkedOutBy: null`.
 
+### 20a. `GET /keys/by-tag/{uid}` (NFC)
+`uid` = the tag UID as uppercase hex without separators (NTAG215: 7 bytes → `04A23B1C5D6E80`). The server also
+accepts `:`/`-` separators and lowercase. Returns the `KeyItem` of the key set (`sets` row) with that tag, `404`
+for an unknown tag, `400` if it isn't 1–32 letters/digits. Older `sets.rfid` values still match sets without a tag.
+
+### 20b. `PUT /keys/{keyId}/tag` (NFC, managers)
+Body `{ "uid": "04A23B1C5D6E80" }` (must be 4–16 hex bytes). Returns the updated `KeyItem`. `409` if another
+key set already has this tag, `404` unknown key set. Registering the same tag on the same set again is fine.
+
+NFC client: `rememberNfcScanner` (Android reader mode NFC-A/NFC-V, iOS `NFCTagReaderSession`), `NfcViewModel`, `NfcScreen`.
+The link `weclean://nfc?tag=<UID>` opens the same flow (iOS Shortcuts NFC automation while the app has no NFC entitlement).
+
 ---
 
 ### Chat (#21–#29)
@@ -367,5 +381,5 @@ cd applications/facilitymanagement
 
 ## 6. Not wired yet (client)
 - Login UI (Juan) must call `WeCleanApi.login()`. The token and user are stored in `Session`.
-- Real NFC and camera barcode scanning: the UI uses manual entry and a simulated NFC check for now.
+- NFC on iOS needs the paid-account entitlement (see `iosApp/README.md`); Android reads tags today.
 - `imageUrl` is not rendered yet; the app shows a placeholder icon.

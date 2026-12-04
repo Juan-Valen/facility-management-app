@@ -56,6 +56,7 @@ fun App(onSignOut: (() -> Unit)? = null) {
     val areasVm: AreasViewModel = viewModel { AreasViewModel() }
     val keysVm: KeysViewModel = viewModel { KeysViewModel() }
     val chatVm: ChatViewModel = viewModel { ChatViewModel() }
+    val nfcVm: NfcViewModel = viewModel { NfcViewModel() }
 
     val nav by mainVm.uiState.collectAsState()
     // App only observes the small slices it needs; each screen collects its own state,
@@ -72,6 +73,16 @@ fun App(onSignOut: (() -> Unit)? = null) {
 
     // Android back on the Cart screen returns to Supplies instead of closing the app.
     PlatformBackHandler(enabled = nav.showCart) { mainVm.closeCart() }
+    PlatformBackHandler(enabled = nav.showNfc) { mainVm.closeNfc(); keysVm.refresh() }
+
+    // weclean://nfc?tag=<UID> (iOS Shortcuts automation, adb) → same flow as a scan.
+    LaunchedEffect(Unit) {
+        DeepLinks.nfcTags.collect { tag ->
+            DeepLinks.consumed()
+            mainVm.openNfc()
+            nfcVm.onTagFromLink(tag)
+        }
+    }
 
     LaunchedEffect(Unit) {
         AppGraph.messages.messages.collect { msg ->
@@ -144,10 +155,11 @@ fun App(onSignOut: (() -> Unit)? = null) {
             Box(Modifier.fillMaxSize().padding(innerPadding)) {
                 when {
                     nav.showCart -> CartScreen(suppliesVm, onBack = mainVm::closeCart)
+                    nav.showNfc -> NfcScreen(nfcVm, onBack = { mainVm.closeNfc(); keysVm.refresh() })
                     nav.selectedTab == MainTab.Shifts -> ShiftsScreen(shiftsVm)
                     nav.selectedTab == MainTab.Supplies -> SuppliesScreen(suppliesVm, onOpenCart = mainVm::openCart)
                     nav.selectedTab == MainTab.Areas -> AreasScreen(areasVm)
-                    nav.selectedTab == MainTab.Keys -> KeysScreen(keysVm)
+                    nav.selectedTab == MainTab.Keys -> KeysScreen(keysVm, onOpenNfc = mainVm::openNfc)
                     nav.selectedTab == MainTab.Chats -> ChatsScreen(chatVm)
                 }
                 if (isLoading) {

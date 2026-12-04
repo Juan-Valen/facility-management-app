@@ -28,6 +28,8 @@ struct ContentView: View {
             Button("OK") { session.message = nil }
         } message: { Text(session.message ?? "") }
         .onOpenURL { url in
+            // weclean://nfc?tag=<UID> from the Shortcuts NFC automation (free Apple team fallback).
+            if MainViewControllerKt.handleDeepLink(url: url.absoluteString) { return }
             _ = MSALPublicClientApplication.handleMSALResponse(url, sourceApplication: nil)
         }
     }
