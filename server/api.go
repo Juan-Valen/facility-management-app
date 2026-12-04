@@ -28,6 +28,18 @@ func registerAPI(e *echo.Echo) {
 	api.GET("/keys", getKeysHandler)
 	api.GET("/keys/by-tag/:uid", getKeyByTagHandler)
 	api.PUT("/keys/:id/tag", registerKeyTagHandler)
+
+	// Chat (#21–#29)
+	api.GET("/chat/me", chatMeHandler)
+	api.GET("/chat/contacts", chatContactsHandler)
+	api.GET("/chat/conversations", chatConversationsHandler)
+	api.POST("/chat/conversations", chatStartHandler)
+	api.GET("/chat/conversations/:id/messages", chatMessagesHandler)
+	api.POST("/chat/conversations/:id/messages", chatSendHandler)
+	api.POST("/chat/conversations/:id/read", chatReadHandler)
+	api.DELETE("/chat/conversations/:id/messages/:messageId", chatDeleteHandler)
+	api.POST("/chat/conversations/:id/images", chatUploadImageHandler)
+	api.GET("/chat/conversations/:id/images/:imageId", chatImageHandler)
 }
 
 func installGlobalMiddleware(e *echo.Echo) {}

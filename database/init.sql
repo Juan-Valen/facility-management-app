@@ -356,6 +356,82 @@ UPDATE sets SET nfc_uid = '04A23B1C5D6E80' WHERE spot = 1 AND set = 1 AND nfc_ui
 UPDATE sets SET nfc_uid = '04B7C2D91A3F80' WHERE spot = 1 AND set = 2 AND nfc_uid IS NULL
     AND NOT EXISTS (SELECT 1 FROM sets WHERE nfc_uid = '04B7C2D91A3F80');
 
+/* -- Part 2: chat (backlog/CHAT_DATABASE.md) -- */
+CREATE TABLE IF NOT EXISTS conversations
+(
+    conversation_id SERIAL NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (conversation_id)
+);
+
+-- Two rows per 1:1 chat. A group chat later = more rows, no schema change.
+CREATE TABLE IF NOT EXISTS conversation_members
+(
+    conversation_id INT NOT NULL,
+    user_id INT NOT NULL,
+    last_read_at TIMESTAMPTZ NULL,
+    PRIMARY KEY (conversation_id, user_id),
+    FOREIGN KEY (conversation_id) REFERENCES conversations(conversation_id),
+    FOREIGN KEY (user_id) REFERENCES users(user_id)
+);
+CREATE INDEX IF NOT EXISTS conversation_members_by_user ON conversation_members (user_id);
+
+-- Chat photos, in the database to keep the setup simple (the app sends 200–500 KB JPEGs, max 5 MB).
+CREATE TABLE IF NOT EXISTS chat_images
+(
+    image_id SERIAL NOT NULL,
+    conversation_id INT NOT NULL,
+    uploader_id INT NOT NULL,
+    jpeg BYTEA NOT NULL CHECK (octet_length(jpeg) <= 5242880),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (image_id),
+    FOREIGN KEY (conversation_id) REFERENCES conversations(conversation_id),
+    FOREIGN KEY (uploader_id) REFERENCES users(user_id)
+);
+
+CREATE TABLE IF NOT EXISTS messages
+(
+    message_id SERIAL NOT NULL,
+    conversation_id INT NOT NULL,
+    sender_id INT NOT NULL,
+    text VARCHAR(2000) NOT NULL,             -- '' when deleted
+    client_id VARCHAR(64) NOT NULL,          -- sent by the app; stops duplicate messages on retry
+    reply_to_id INT NULL,                    -- the message this one answers
+    image_id INT NULL UNIQUE,                -- photo; then text is an optional caption
+    status VARCHAR(10) NOT NULL DEFAULT 'Sent'
+        CHECK (status IN ('Sent', 'Delivered', 'Read')),
+    deleted BOOLEAN NOT NULL DEFAULT FALSE,
+    sent_at TIMESTAMPTZ NOT NULL DEFAULT date_trunc('milliseconds', now()),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT date_trunc('milliseconds', now()),  -- create, status change, delete
+    PRIMARY KEY (message_id),
+    UNIQUE (conversation_id, sender_id, client_id),
+    FOREIGN KEY (conversation_id) REFERENCES conversations(conversation_id),
+    FOREIGN KEY (sender_id) REFERENCES users(user_id),
+    FOREIGN KEY (reply_to_id) REFERENCES messages(message_id),
+    FOREIGN KEY (image_id) REFERENCES chat_images(image_id)
+);
+CREATE INDEX IF NOT EXISTS messages_by_update ON messages (conversation_id, updated_at); -- polling: ?after=
+CREATE INDEX IF NOT EXISTS messages_by_time   ON messages (conversation_id, sent_at);    -- paging:  ?before=
+
+-- Seed: one conversation between John (Manager) and Bob (Worker), only on an empty chat.
+DO $$
+DECLARE c INT;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM conversations)
+       AND EXISTS (SELECT 1 FROM users WHERE email = 'john.doe@example.com')
+       AND EXISTS (SELECT 1 FROM users WHERE email = 'bob.johnson@example.com') THEN
+        INSERT INTO conversations DEFAULT VALUES RETURNING conversation_id INTO c;
+        INSERT INTO conversation_members (conversation_id, user_id)
+        SELECT c, user_id FROM users WHERE email IN ('john.doe@example.com', 'bob.johnson@example.com');
+        INSERT INTO messages (conversation_id, sender_id, text, client_id, sent_at, updated_at)
+        SELECT c, user_id, 'Hi Bob, is the Market Hall done?', 'seed-1', date_trunc('milliseconds', now()) - interval '2 hours', date_trunc('milliseconds', now()) - interval '2 hours'
+        FROM users WHERE email = 'john.doe@example.com';
+        INSERT INTO messages (conversation_id, sender_id, text, client_id, sent_at, updated_at)
+        SELECT c, user_id, 'Yes, finished at 14:30.', 'seed-2', date_trunc('milliseconds', now()) - interval '1 hour', date_trunc('milliseconds', now()) - interval '1 hour'
+        FROM users WHERE email = 'bob.johnson@example.com';
+    END IF;
+END $$;
+
 /* <<< END OF WECLEAN APP ADDITIONS (new parts are added above this line) */
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO appuser;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO appuser;

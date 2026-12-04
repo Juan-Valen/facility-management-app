@@ -15,8 +15,11 @@ object ApiConfig {
      */
     var useMockData: Boolean = false
 
-    /** Chat has no server tables yet, so it stays on demo data until the backend has chat. */
-    var useMockChat: Boolean = true
+    /**
+     * true = DemoChatRepository (canned replies, no server). The Go server has the chat tables and
+     * endpoints now, so the app uses the real chat; the demo repository stays for tests and demos.
+     */
+    var useMockChat: Boolean = false
 
     /**
      * Debug builds only (set by the app at start): allow plain HTTP to a dev server on this computer

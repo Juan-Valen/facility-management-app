@@ -10,7 +10,7 @@ Client code: `applications/facilitymanagement/sharedLogic/src/commonMain/kotlin/
 
 **Current state (Dec 2026):** the app talks to Juan's Go server for **areas, products and keys** (`BackendRepository`).
 Cart, orders, audits, key-ring checks and key checkout are kept on the device, and shifts and chat use demo data,
-until the database has tables for them. If the server isn't running, the app uses demo data automatically.
+until the database has tables for them. Chat uses the server (`server/chat.go`).
 
 Run it locally: start PostgreSQL with `database/init.sql`, then `cd server && export DATABASE_URL=… && go run .`
 (see `server/README.md`). Debug builds reach it over plain HTTP at `10.0.2.2:8080` (Android emulator) or
@@ -341,6 +341,11 @@ Server rules:
 - **Delete:** keep the row (so replies still point to it), set `deleted = true`, empty the text and bump `updatedAt`. Return deleted messages in every list with `text: ""`.
 
 Database: see [`CHAT_DATABASE.md`](CHAT_DATABASE.md) (tables added to Juan's `init.sql`).
+
+**Implemented** in `server/chat.go` (Dec 2026); the app uses it (`ApiConfig.useMockChat = false`). Details:
+- `POST chat/conversations` answers `201` when it creates the conversation, `200` when it already existed.
+- A retried `clientId` answers `201` with the stored message.
+- Messages turn **Delivered** when the recipient fetches the conversation list or the messages.
 
 ## 4. Suggested database schema
 
