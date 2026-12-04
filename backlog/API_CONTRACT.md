@@ -327,6 +327,13 @@ The link `weclean://nfc?tag=<UID>` opens the same flow (iOS Shortcuts NFC automa
 - Managers: `POST /areas/{id}/tasks {title}` → 201 checklist; `DELETE /tasks/{taskId}` → 204.
 - `GET /areas` now also returns `tasksDone` and `tasksTotal` for today.
 
+### Dashboard (part 11)
+
+`GET /dashboard` (managers) → `{generatedAt, tasks: {doneToday, totalToday, doneWeek, days: [{date, value}×7]},
+supplies: {usedWeek, deliveredWeek, days: [...×7], top: [{name, quantity}≤5]}, keys: {total, out, overdue},
+stock: {low, out, items: [Product + suggestedQuantity]≤5}, pendingOrders}`. Week = the last 7 local dates, today last.
+Supplies "used" = items in orders that weren't rejected; "delivered" = restocks.
+
 ### Key history (part 10)
 
 - Key items now include `checkedOutAt` (ISO UTC of the open checkout, or null) and `overdue`.

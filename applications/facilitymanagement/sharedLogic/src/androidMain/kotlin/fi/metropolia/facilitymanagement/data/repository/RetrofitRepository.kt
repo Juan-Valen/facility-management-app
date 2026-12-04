@@ -51,6 +51,7 @@ class RetrofitRepository(private val service: WeCleanService = RetrofitClient.cr
     }
     override suspend fun getPendingOrders() = call { service.getPendingOrders() }
     override suspend fun getLowStock() = call { service.getLowStock() }
+    override suspend fun getDashboard() = call { service.getDashboard() }
     override suspend fun setMinStock(productId: String, minStock: Int) =
         call { service.setMinStock(productId, fi.metropolia.facilitymanagement.data.remote.MinStockRequest(minStock)) }
     override suspend fun receiveRestock(items: Map<String, Int>) = call {

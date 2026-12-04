@@ -81,6 +81,9 @@ interface WeCleanService {
     @GET(Endpoints.PRODUCTS_LOW_STOCK)
     suspend fun getLowStock(): List<Product>
 
+    @GET(Endpoints.DASHBOARD)
+    suspend fun getDashboard(): fi.metropolia.facilitymanagement.data.Dashboard
+
     @PUT("products/{id}/min-stock")
     suspend fun setMinStock(@Path("id") productId: String, @Body request: MinStockRequest): Product
 

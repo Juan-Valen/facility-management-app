@@ -61,6 +61,9 @@ object Dates {
     /** 1 = Monday … 7 = Sunday. */
     fun isoDayOfWeek(epochDay: Long): Int = ((epochDay + 3).mod(7L) + 1).toInt()
 
+    /** "Mon" … "Sun" for an ISO date. */
+    fun weekdayShort(iso: String): String = DAY_SHORT[isoDayOfWeek(epochOf(iso)) - 1]
+
     fun mondayOf(epochDay: Long): Long = epochDay - (isoDayOfWeek(epochDay) - 1)
 
     fun isoWeek(epochDay: Long): Int {

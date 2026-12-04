@@ -61,6 +61,7 @@ func registerAPI(e *echo.Echo) {
 	api.POST("/keys/:id/checkout", checkoutKeyHandler)
 	api.POST("/keys/:id/return", returnKeyHandler)
 	api.GET("/keys/:id/history", keyHistoryHandler)
+	api.GET("/dashboard", dashboardHandler, manager)
 
 	// Task checklists (part 6)
 	api.GET("/areas/:id/tasks", getChecklistHandler)

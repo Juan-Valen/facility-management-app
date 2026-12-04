@@ -28,6 +28,8 @@ internal data class WePalette(
     val scanRing1: Color, val scanRing2: Color, val scanRing3: Color,
     val chatWallpaper: Color, val chatBubbleMine: Color, val chatBubbleTheirs: Color,
     val chatMeta: Color, val chatReadTick: Color, val chatUnread: Color,
+    /** Bar marks on the dashboard (validated: lightness band, ≥ 3:1 against [surface]). */
+    val chart: Color,
 )
 
 internal val LightPalette = WePalette(
@@ -41,6 +43,7 @@ internal val LightPalette = WePalette(
     scanRing1 = Color(0xFFF3FAFC), scanRing2 = Color(0xFFE7F5F9), scanRing3 = Color(0xFFCFEAF2),
     chatWallpaper = Color(0xFFEFEAE2), chatBubbleMine = Color(0xFFD9FDD3), chatBubbleTheirs = Color.White,
     chatMeta = Color(0xFF5F6F78), chatReadTick = Color(0xFF2E9FD6), chatUnread = Color(0xFF128C4B),
+    chart = Color(0xFF087EA4),
 )
 
 internal val DarkPalette = WePalette(
@@ -54,6 +57,7 @@ internal val DarkPalette = WePalette(
     scanRing1 = Color(0xFF15232A), scanRing2 = Color(0xFF183039), scanRing3 = Color(0xFF1D4250),
     chatWallpaper = Color(0xFF0B141A), chatBubbleMine = Color(0xFF005C4B), chatBubbleTheirs = Color(0xFF1F2C34),
     chatMeta = Color(0xFF9AAAB3), chatReadTick = Color(0xFF53BDEB), chatUnread = Color(0xFF25D366),
+    chart = Color(0xFF3AA6CB),
 )
 
 /** Holds the active palette as snapshot state, so every screen recomposes when the theme changes. */
@@ -123,6 +127,7 @@ internal object WeColors {
     val ScanRing1 get() = p.scanRing1
     val ScanRing2 get() = p.scanRing2
     val ScanRing3 get() = p.scanRing3
+    val Chart get() = p.chart
 
     // Chat (WhatsApp-like)
     val ChatWallpaper get() = p.chatWallpaper

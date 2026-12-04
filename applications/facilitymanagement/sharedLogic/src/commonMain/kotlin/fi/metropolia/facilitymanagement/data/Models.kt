@@ -158,6 +158,24 @@ data class Cart(val items: List<CartItem> = emptyList()) {
     fun quantityOf(productId: String): Int = items.firstOrNull { it.product.id == productId }?.quantity ?: 0
 }
 
+/** Manager dashboard (`GET dashboard`, part 11). Week = the last 7 days, today included. */
+@Serializable
+data class Dashboard(
+    val generatedAt: String = "",
+    val tasks: TaskStats = TaskStats(),
+    val supplies: SupplyStats = SupplyStats(),
+    val keys: KeyStats = KeyStats(),
+    val stock: StockStats = StockStats(),
+    val pendingOrders: Int = 0,
+)
+
+@Serializable data class DayValue(val date: String, val value: Int)
+@Serializable data class NamedQuantity(val name: String, val quantity: Int)
+@Serializable data class TaskStats(val doneToday: Int = 0, val totalToday: Int = 0, val doneWeek: Int = 0, val days: List<DayValue> = emptyList())
+@Serializable data class SupplyStats(val usedWeek: Int = 0, val deliveredWeek: Int = 0, val days: List<DayValue> = emptyList(), val top: List<NamedQuantity> = emptyList())
+@Serializable data class KeyStats(val total: Int = 0, val out: Int = 0, val overdue: Int = 0)
+@Serializable data class StockStats(val low: Int = 0, val out: Int = 0, val items: List<Product> = emptyList())
+
 /** A delivery a manager marked as received (`POST restocks`). */
 @Serializable data class Restock(val id: String, val createdAt: String, val totalQuantity: Int)
 

@@ -1,6 +1,13 @@
 package fi.metropolia.facilitymanagement.data.repository
 
 import fi.metropolia.facilitymanagement.data.Area
+import fi.metropolia.facilitymanagement.data.StockStats
+import fi.metropolia.facilitymanagement.data.KeyStats
+import fi.metropolia.facilitymanagement.data.SupplyStats
+import fi.metropolia.facilitymanagement.data.TaskStats
+import fi.metropolia.facilitymanagement.data.NamedQuantity
+import fi.metropolia.facilitymanagement.data.DayValue
+import fi.metropolia.facilitymanagement.data.Dashboard
 import fi.metropolia.facilitymanagement.data.KeyHistoryEntry
 import fi.metropolia.facilitymanagement.data.remote.RestockRequest
 import fi.metropolia.facilitymanagement.data.remote.RestockLine
@@ -84,6 +91,8 @@ interface WeCleanRepository {
     // Stock alerts & reorder (part 9)
     /** Products below their minimum, emptiest first, with [Product.suggestedQuantity]. */
     suspend fun getLowStock(): Result<List<Product>>
+    /** Managers: overview numbers (part 11). */
+    suspend fun getDashboard(): Result<Dashboard>
     /** Managers: the low-stock line of a product. */
     suspend fun setMinStock(productId: String, minStock: Int): Result<Product>
     /** Managers: a delivery arrived; [items] is productId → quantity, added to stock. */
@@ -150,6 +159,7 @@ class RemoteRepository(private val api: WeCleanApi = WeCleanApi()) : WeCleanRepo
     override suspend fun deleteShift(id: String) = call { api.deleteShift(id) }
     override suspend fun getPendingOrders() = call { api.getPendingOrders() }
     override suspend fun getLowStock() = call { api.getLowStock() }
+    override suspend fun getDashboard() = call { api.getDashboard() }
     override suspend fun setMinStock(productId: String, minStock: Int) = call { api.setMinStock(productId, minStock) }
     override suspend fun receiveRestock(items: Map<String, Int>) =
         call { api.receiveRestock(RestockRequest(items.map { (id, q) -> RestockLine(id, q) })) }
@@ -312,6 +322,26 @@ class MockRepository(
             .sortedWith(compareBy<Product> { it.stock.toDouble() / maxOf(it.minStock, 1) }.thenBy { it.name })
             .map { it.copy(suggestedQuantity = suggestedReorder(it.stock, it.minStock)) }
     )
+
+    override suspend fun getDashboard(): Result<Dashboard> {
+        if (role == Role.Worker) return fail("403 Your role can't do this")
+        val today = today()
+        val week = (6 downTo 0).map { Dates.addDays(today, -it) }
+        val taskDays = week.map { d -> DayValue(d, runs.keys.count { it.second == d }) }
+        val used = orders.filter { it.status != "REJECTED" }
+        val usedToday = used.sumOf { it.totalQuantity }
+        val low = getLowStock().getOrThrow()
+        val top = used.flatMap { orderLines[it.id].orEmpty().entries }.groupBy({ it.key }, { it.value })
+            .map { (id, q) -> NamedQuantity(product(id)?.name ?: id, q.sum()) }.sortedByDescending { it.quantity }.take(5)
+        return ok(Dashboard(
+            generatedAt = now(),
+            tasks = TaskStats(taskDays.last().value, tasks.size, taskDays.sumOf { it.value }, taskDays),
+            supplies = SupplyStats(usedToday, 0, week.map { DayValue(it, if (it == today) usedToday else 0) }, top),
+            keys = KeyStats(keys.size, keys.values.count { it.checkedOutBy != null }, keys.values.count { it.overdue }),
+            stock = StockStats(low.count { it.stock > 0 }, low.count { it.stock <= 0 }, low.take(5)),
+            pendingOrders = orders.count { it.isPending },
+        ))
+    }
 
     override suspend fun setMinStock(productId: String, minStock: Int): Result<Product> {
         if (role == Role.Worker) return fail("403 Your role can't do this")

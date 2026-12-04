@@ -1,0 +1,172 @@
+package fi.metropolia.facilitymanagement
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.PriorityHigh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import fi.metropolia.facilitymanagement.data.Dashboard
+import fi.metropolia.facilitymanagement.data.Dates
+
+@Composable
+internal fun DashboardScreen(
+    vm: DashboardViewModel,
+    onBack: () -> Unit,
+    onOpenSuggestedOrder: () -> Unit,
+    onOpenApprovals: () -> Unit,
+    onOpenKeys: () -> Unit,
+) {
+    val state by vm.uiState.collectAsState()
+    LaunchedEffect(Unit) { vm.load() }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = WeColors.Ink) }
+            Text("Dashboard", color = WeColors.Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp,
+                modifier = Modifier.weight(1f).semantics { heading() })
+            if (state.dashboard != null) {
+                TextButton(onClick = vm::toggleTables) { Text(if (state.showTables) "Charts" else "Tables", color = WeColors.Primary) }
+            }
+        }
+        val d = state.dashboard
+        when {
+            !state.canSee -> Note("The dashboard is for managers.")
+            d == null && state.error != null -> Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(state.error ?: "", color = WeColors.Ink)
+                TextButton(onClick = vm::load) { Text("Try again", color = WeColors.Primary) }
+            }
+            d == null -> Note("Loading…")
+            else -> DashboardContent(d, state, onOpenSuggestedOrder, onOpenApprovals, onOpenKeys)
+        }
+    }
+}
+
+@Composable
+private fun Note(text: String) = Text(text, color = WeColors.Muted, modifier = Modifier.padding(24.dp))
+
+@Composable
+private fun DashboardContent(
+    d: Dashboard,
+    state: DashboardUiState,
+    onOpenSuggestedOrder: () -> Unit,
+    onOpenApprovals: () -> Unit,
+    onOpenKeys: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        // KPI tiles: a headline number is a tile, not a chart.
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            StatTile("Tasks today", "${d.tasks.doneToday} / ${d.tasks.totalToday}", "${state.tasksPercent}% done", Modifier.weight(1f).fillMaxHeight()) {
+                LinearProgressIndicator(progress = { state.tasksPercent / 100f }, color = WeColors.Chart, trackColor = WeColors.Border,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+            }
+            StatTile("Keys out", "${d.keys.out} / ${d.keys.total}", null, Modifier.weight(1f).fillMaxHeight(), onClick = onOpenKeys) {
+                if (d.keys.overdue > 0) StatusLine("${d.keys.overdue} overdue") else SubLine("None overdue")
+            }
+        }
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            StatTile("Low stock", "${d.stock.low + d.stock.out}", null, Modifier.weight(1f).fillMaxHeight(), onClick = onOpenSuggestedOrder) {
+                if (d.stock.out > 0) StatusLine("${d.stock.out} out of stock") else SubLine("Suggested order")
+            }
+            StatTile("To approve", "${d.pendingOrders}", if (d.pendingOrders == 1) "order" else "orders", Modifier.weight(1f).fillMaxHeight(), onClick = onOpenApprovals)
+        }
+
+        Section("Checklist tasks done – last 7 days", "${d.tasks.doneWeek} this week") {
+            if (state.showTables) ValueTable(d.tasks.days.map { Dates.weekdayShort(it.date) + " " + it.date.drop(5) to "${it.value}" })
+            else DayBarChart(d.tasks.days, "tasks", "Checklist tasks done, last 7 days")
+        }
+        Section("Supplies taken – last 7 days", "${d.supplies.usedWeek} items · ${d.supplies.deliveredWeek} delivered") {
+            if (state.showTables) ValueTable(d.supplies.days.map { Dates.weekdayShort(it.date) + " " + it.date.drop(5) to "${it.value}" })
+            else DayBarChart(d.supplies.days, "items", "Supplies taken, last 7 days")
+        }
+        Section("Most used this week", null) {
+            when {
+                d.supplies.top.isEmpty() -> Text("No supplies taken this week.", color = WeColors.Muted, fontSize = 13.sp)
+                state.showTables -> ValueTable(d.supplies.top.map { it.name to "${it.quantity}" })
+                else -> RankedBars(d.supplies.top, "items")
+            }
+        }
+        Section("Lowest stock", null) {
+            if (d.stock.items.isEmpty()) Text("Everything is above its minimum.", color = WeColors.Muted, fontSize = 13.sp)
+            else {
+                ValueTable(d.stock.items.map { it.name to (if (it.stock <= 0) "Out" else "${it.stock} / min ${it.minStock}") })
+                TextButton(onClick = onOpenSuggestedOrder, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Open suggested order", color = WeColors.Primary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatTile(
+    label: String, value: String, unit: String?, modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null, extra: @Composable () -> Unit = {},
+) {
+    WeCard(modifier, onClick = onClick) {
+        Column(Modifier.fillMaxSize().heightIn(min = 96.dp).padding(14.dp).semantics(mergeDescendants = true) {}) {
+            Text(label, color = WeColors.Muted, fontSize = 13.sp)
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(value, color = WeColors.Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                if (unit != null) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(unit, color = WeColors.Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 4.dp))
+                }
+            }
+            extra()
+        }
+    }
+}
+
+@Composable
+private fun SubLine(text: String) = Text(text, color = WeColors.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+
+/** Critical state: status color + icon + words, never color alone. */
+@Composable
+private fun StatusLine(text: String) = Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Icon(Icons.Filled.PriorityHigh, contentDescription = null, tint = WeColors.RedFg, modifier = Modifier.size(14.dp))
+    Text(text, color = WeColors.RedFg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+}
+
+@Composable
+private fun Section(title: String, subtitle: String?, content: @Composable () -> Unit) {
+    WeCard {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Text(title, color = WeColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.semantics { heading() })
+            if (subtitle != null) Text(subtitle, color = WeColors.Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(12.dp))
+            content()
+        }
+    }
+}

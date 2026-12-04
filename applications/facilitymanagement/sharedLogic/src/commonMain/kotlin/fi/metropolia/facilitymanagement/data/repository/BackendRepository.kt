@@ -40,6 +40,7 @@ class BackendRepository(private val server: WeCleanRepository) : WeCleanReposito
     override suspend fun getOrders() = server.getOrders().explained()
     override suspend fun getPendingOrders() = server.getPendingOrders().explained()
     override suspend fun getLowStock() = server.getLowStock().explained()
+    override suspend fun getDashboard() = server.getDashboard().explained()
     override suspend fun setMinStock(productId: String, minStock: Int) = server.setMinStock(productId, minStock).explained()
     override suspend fun receiveRestock(items: Map<String, Int>) = server.receiveRestock(items).explained()
     override suspend fun approveOrder(id: String) = server.approveOrder(id).explained()

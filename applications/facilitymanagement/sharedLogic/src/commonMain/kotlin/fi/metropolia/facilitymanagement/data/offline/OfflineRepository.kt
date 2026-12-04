@@ -190,6 +190,9 @@ class OfflineRepository(
         products()?.filter { it.needsReorder }?.sortedBy { it.stock.toDouble() / maxOf(it.minStock, 1) }
             ?.map { it.copy(suggestedQuantity = fi.metropolia.facilitymanagement.data.suggestedReorder(it.stock, it.minStock)) }
     }
+    override suspend fun getDashboard() = read({ server.getDashboard().onSuccess { keep("dashboard", it) } }) {
+        load<fi.metropolia.facilitymanagement.data.Dashboard>("dashboard")
+    }
     override suspend fun setMinStock(productId: String, minStock: Int) = onlineOnly { server.setMinStock(productId, minStock) }
     override suspend fun receiveRestock(items: Map<String, Int>) = onlineOnly { server.receiveRestock(items) }
 

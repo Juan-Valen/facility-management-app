@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -66,7 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-internal fun WeCleanHeader(showCart: Boolean, cartCount: Int, onRefresh: () -> Unit, onCart: () -> Unit, onSettings: () -> Unit) {
+internal fun WeCleanHeader(showCart: Boolean, cartCount: Int, onRefresh: () -> Unit, onCart: () -> Unit, onSettings: () -> Unit, onDashboard: (() -> Unit)? = null) {
     Surface(color = WeColors.Surface, shadowElevation = 1.dp) {
         Row(
             // Edge-to-edge: keep the header below the status bar (clock, battery).
@@ -90,6 +91,11 @@ internal fun WeCleanHeader(showCart: Boolean, cartCount: Int, onRefresh: () -> U
                     BadgedBox(badge = { if (cartCount > 0) Badge { Text("$cartCount") } }) {
                         Icon(Icons.Outlined.ShoppingCart, contentDescription = "Cart", tint = WeColors.Muted)
                     }
+                }
+            }
+            if (onDashboard != null) {
+                IconButton(onClick = onDashboard) {
+                    Icon(Icons.Outlined.Insights, contentDescription = "Dashboard", tint = WeColors.Ink)
                 }
             }
             IconButton(onClick = onSettings) {

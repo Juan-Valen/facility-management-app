@@ -73,6 +73,8 @@ fun App(onSignOut: (() -> Unit)? = null) {
     val keysVm: KeysViewModel = viewModel { KeysViewModel() }
     val chatVm: ChatViewModel = viewModel { ChatViewModel() }
     val suggestedOrderVm: SuggestedOrderViewModel = viewModel { SuggestedOrderViewModel() }
+    val dashboardVm: DashboardViewModel = viewModel { DashboardViewModel() }
+    val permissions by AppGraph.user.permissions.collectAsState()
     val nfcVm: NfcViewModel = viewModel { NfcViewModel() }
     val settingsVm: SettingsViewModel = viewModel { SettingsViewModel() }
     val checklistVm: ChecklistViewModel = viewModel { ChecklistViewModel() }
@@ -94,6 +96,7 @@ fun App(onSignOut: (() -> Unit)? = null) {
 
     // Android back on the Cart screen returns to Supplies instead of closing the app.
     PlatformBackHandler(enabled = nav.showCart) { mainVm.closeCart() }
+    PlatformBackHandler(enabled = nav.showDashboard) { mainVm.closeDashboard() }
     PlatformBackHandler(enabled = nav.showSuggestedOrder) { mainVm.closeSuggestedOrder(); suppliesVm.refresh() }
     PlatformBackHandler(enabled = nav.showSettings) { mainVm.closeSettings() }
     PlatformBackHandler(enabled = nav.checklistAreaId != null) { checklistVm.close(); mainVm.closeChecklist(); areasVm.refresh() }
@@ -178,7 +181,8 @@ fun App(onSignOut: (() -> Unit)? = null) {
                     cartCount = cartCount,
                     onRefresh = {
                         scope.launch { AppGraph.user.load(AppGraph.repository) }
-                        when (nav.selectedTab) {
+                        if (nav.showDashboard) dashboardVm.load()
+                        else when (nav.selectedTab) {
                             MainTab.Shifts -> shiftsVm.refresh()
                             MainTab.Supplies -> suppliesVm.refresh()
                             MainTab.Areas -> if (nav.checklistAreaId != null) checklistVm.refresh() else areasVm.refresh()
@@ -188,6 +192,7 @@ fun App(onSignOut: (() -> Unit)? = null) {
                     },
                     onCart = mainVm::openCart,
                     onSettings = { settingsVm.checkServer(); mainVm.openSettings() },
+                    onDashboard = if (permissions.seeDashboard) mainVm::openDashboard else null,
                 )
             },
             bottomBar = {
@@ -228,6 +233,13 @@ fun App(onSignOut: (() -> Unit)? = null) {
             offlineBanner?.let { OfflineBanner(it) }
             Box(Modifier.fillMaxSize()) {
                 when {
+                    nav.showDashboard -> DashboardScreen(
+                        dashboardVm,
+                        onBack = mainVm::closeDashboard,
+                        onOpenSuggestedOrder = { mainVm.closeDashboard(); mainVm.openSuggestedOrder() },
+                        onOpenApprovals = { mainVm.closeDashboard(); mainVm.openCart() },
+                        onOpenKeys = { mainVm.closeDashboard(); keysVm.setFilter(KeyFilter.Overdue.takeIf { (dashboardVm.uiState.value.dashboard?.keys?.overdue ?: 0) > 0 }); mainVm.selectTab(MainTab.Keys) },
+                    )
                     nav.showSettings -> SettingsScreen(settingsVm, onBack = mainVm::closeSettings, onSignOut = onSignOut)
                     nav.showCart -> CartScreen(suppliesVm, onBack = mainVm::closeCart)
                     nav.showSuggestedOrder -> SuggestedOrderScreen(suggestedOrderVm, onBack = { mainVm.closeSuggestedOrder(); suppliesVm.refresh() })

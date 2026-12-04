@@ -117,3 +117,7 @@ received. If ordering from suppliers should go through the system (supplier_id o
 No schema change: the history is read from `key_checkouts` (part 4) and the overdue rule reuses part 7's
 `overdue_notified_at`. Note for Juan: `returned_by` records who closed a checkout, so a manager returning a key for a cleaner shows
 in the history.
+
+## Part 11 — dashboard
+
+No schema change: `GET /api/dashboard` aggregates task_runs/area_tasks, orders/order_items, restocks, key_checkouts and products.
