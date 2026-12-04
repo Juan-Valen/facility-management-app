@@ -88,6 +88,7 @@ fun App(onSignOut: (() -> Unit)? = null) {
     val keysLoading by remember(keysVm) { keysVm.uiState.map { it.isLoading }.distinctUntilChanged() }.collectAsState(false)
     val chatLoading by remember(chatVm) { chatVm.uiState.map { it.isLoading }.distinctUntilChanged() }.collectAsState(false)
     val chatUnread by remember(chatVm) { chatVm.uiState.map { it.totalUnread }.distinctUntilChanged() }.collectAsState(0)
+    val keysOverdue by remember(keysVm) { keysVm.uiState.map { it.overdueCount }.distinctUntilChanged() }.collectAsState(0)
     val chatThreadOpen by remember(chatVm) { chatVm.uiState.map { it.openConversationId != null }.distinctUntilChanged() }.collectAsState(false)
     val snackbar = remember { SnackbarHostState() }
 
@@ -196,8 +197,13 @@ fun App(onSignOut: (() -> Unit)? = null) {
                             selected = nav.selectedTab == tab,
                             onClick = { mainVm.selectTab(tab) },
                             icon = {
-                                if (tab == MainTab.Chats && chatUnread > 0) {
-                                    BadgedBox(badge = { Badge { Text(if (chatUnread > 99) "99+" else "$chatUnread") } }) {
+                                val badge = when (tab) {
+                                    MainTab.Chats -> chatUnread
+                                    MainTab.Keys -> keysOverdue // overdue key sets (part 10)
+                                    else -> 0
+                                }
+                                if (badge > 0) {
+                                    BadgedBox(badge = { Badge { Text(if (badge > 99) "99+" else "$badge") } }) {
                                         Icon(tab.icon, contentDescription = null, modifier = Modifier.size(23.dp))
                                     }
                                 } else {

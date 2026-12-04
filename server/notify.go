@@ -205,7 +205,7 @@ func notifyOverdueKeys(ctx context.Context, now time.Time) error {
 	rows, err := Db.QueryContext(ctx, `UPDATE key_checkouts kc SET overdue_notified_at = now()
 		FROM sets st, users u
 		WHERE st.set_id = kc.set_id AND u.user_id = kc.user_id AND kc.overdue_notified_at IS NULL AND `+overdueSQL("kc", "$1")+`
-		RETURNING kc.set_id, kc.user_id, u.name, COALESCE(st.name, 'Key set ' || st.set_id)`, now.Format("2006-01-02 15:04:05"))
+		RETURNING kc.set_id, kc.user_id, u.name, COALESCE(NULLIF(TRIM(st.name), ''), 'Key set ' || COALESCE(st.spot, 0) || '.' || COALESCE(st.set, 0))`, now.Format("2006-01-02 15:04:05"))
 	if err != nil {
 		return err
 	}
@@ -234,13 +234,19 @@ func notifyOverdueKeys(ctx context.Context, now time.Time) error {
 // overdueSQL: an open checkout is overdue when the holder's shift that day has ended, or after 12 hours
 // if they had no shift. alias is the key_checkouts alias, now a local "timestamp" parameter.
 func overdueSQL(alias, now string) string {
-	return fmt.Sprintf(`%[1]s.returned_at IS NULL AND (
+	return alias + ".returned_at IS NULL AND " + lateAtSQL(alias, now)
+}
+
+// lateAtSQL: the checkout counts as late at local time `at` (same rule, without "not returned yet"), so key
+// history can mark returns that came after the deadline.
+func lateAtSQL(alias, at string) string {
+	return fmt.Sprintf(`(
 		EXISTS (SELECT 1 FROM shifts sh WHERE sh.user_id = %[1]s.user_id
 		        AND sh.shift_date = (%[1]s.checked_out_at AT TIME ZONE current_setting('TimeZone'))::date
 		        AND (sh.shift_date + sh.end_time) < %[2]s::timestamp
 		        AND NOT EXISTS (SELECT 1 FROM shifts later WHERE later.user_id = %[1]s.user_id AND later.shift_date = sh.shift_date
 		                        AND (later.shift_date + later.end_time) >= %[2]s::timestamp))
-		OR (%[1]s.checked_out_at AT TIME ZONE current_setting('TimeZone')) < %[2]s::timestamp - interval '12 hours')`, alias, now)
+		OR (%[1]s.checked_out_at AT TIME ZONE current_setting('TimeZone')) < %[2]s::timestamp - interval '12 hours')`, alias, at)
 }
 
 func runJobs(ctx context.Context, now time.Time) {

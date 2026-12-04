@@ -198,6 +198,9 @@ interface WeCleanService {
     @POST("keys/{keyId}/return")
     suspend fun returnKey(@Path("keyId") keyId: String): KeyItem
 
+    @GET("keys/{keyId}/history")
+    suspend fun getKeyHistory(@Path("keyId") keyId: String): List<fi.metropolia.facilitymanagement.data.KeyHistoryEntry>
+
     @GET("keys/by-tag/{uid}")
     suspend fun getKeyByTag(@Path("uid") uid: String): KeyItem
 

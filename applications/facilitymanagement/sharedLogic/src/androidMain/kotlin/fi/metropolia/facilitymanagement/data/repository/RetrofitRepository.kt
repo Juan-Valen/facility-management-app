@@ -121,6 +121,7 @@ class RetrofitRepository(private val service: WeCleanService = RetrofitClient.cr
     override suspend fun checkoutKey(keyId: String, clientId: String?) =
         call { service.checkoutKey(keyId, KeyCheckoutRequest(Session.user?.id ?: error("Not logged in")), clientId) }
     override suspend fun returnKey(keyId: String) = call { service.returnKey(keyId) }
+    override suspend fun getKeyHistory(keyId: String) = call { service.getKeyHistory(keyId) }
     override suspend fun findKeyByTag(uid: String): Result<KeyItem?> =
         call<KeyItem?> { service.getKeyByTag(uid) }
             .recoverCatching { e -> if (e is ApiHttpException && e.code == 404) null else throw e }

@@ -57,6 +57,9 @@ type KeyItemJSON struct {
 	Area         string  `json:"area"`
 	AreaID       string  `json:"areaId"`
 	CheckedOutBy *string `json:"checkedOutBy"`
+	// Part 10: when the open checkout started, and whether it is overdue (see overdueSQL).
+	CheckedOutAt *string `json:"checkedOutAt"`
+	Overdue      bool    `json:"overdue"`
 }
 
 func productID(id int) string { return fmt.Sprintf("PRD-%d", id) }
@@ -401,9 +404,11 @@ func loadKeySets(ctx context.Context, extra string, args ...any) ([]keySet, erro
 	rows, err := Db.QueryContext(ctx, `
 		SELECT st.set_id, st.name, COALESCE(st.spot, 0), COALESCE(st.set, 0),
 		       COALESCE(st.nfc_uid, st.rfid, ''), COALESCE(a.name, ''), COALESCE(a.area_id, 0),
-		       (SELECT u.name FROM key_checkouts kc JOIN users u ON u.user_id = kc.user_id
-		        WHERE kc.set_id = st.set_id AND kc.returned_at IS NULL LIMIT 1)
+		       open.name, open.checked_out_at, COALESCE(open.overdue, false)
 		FROM sets st
+		LEFT JOIN LATERAL (SELECT u.name, kc.checked_out_at, `+overdueSQL("kc", "localtimestamp")+` AS overdue
+		                   FROM key_checkouts kc JOIN users u ON u.user_id = kc.user_id
+		                   WHERE kc.set_id = st.set_id AND kc.returned_at IS NULL LIMIT 1) open ON true
 		LEFT JOIN spots sp ON sp.spot = st.spot
 		LEFT JOIN areas a ON a.area_id = sp.area_id
 		`+where+`
@@ -419,8 +424,9 @@ func loadKeySets(ctx context.Context, extra string, args ...any) ([]keySet, erro
 			id, areaID   int
 			spot, setNo  int
 			name, holder sql.NullString
+			since        sql.NullTime
 		)
-		if err := rows.Scan(&id, &name, &spot, &setNo, &k.Tag, &k.Area, &areaID, &holder); err != nil {
+		if err := rows.Scan(&id, &name, &spot, &setNo, &k.Tag, &k.Area, &areaID, &holder, &since, &k.Overdue); err != nil {
 			return nil, err
 		}
 		k.ID = fmt.Sprint(id)
@@ -433,6 +439,10 @@ func loadKeySets(ctx context.Context, extra string, args ...any) ([]keySet, erro
 		if holder.Valid {
 			h := holder.String
 			k.CheckedOutBy = &h
+		}
+		if since.Valid {
+			t := isoTime(since.Time)
+			k.CheckedOutAt = &t
 		}
 		list = append(list, k)
 	}

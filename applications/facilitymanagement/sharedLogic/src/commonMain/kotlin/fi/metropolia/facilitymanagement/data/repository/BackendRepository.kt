@@ -67,6 +67,7 @@ class BackendRepository(private val server: WeCleanRepository) : WeCleanReposito
     override suspend fun getKeys() = server.getKeys().explained()
     override suspend fun checkoutKey(keyId: String, clientId: String?) = server.checkoutKey(keyId, clientId).explained()
     override suspend fun returnKey(keyId: String) = server.returnKey(keyId).explained()
+    override suspend fun getKeyHistory(keyId: String) = server.getKeyHistory(keyId).explained()
     override suspend fun findKeyByTag(uid: String) = server.findKeyByTag(uid).explained()
     override suspend fun registerKeyTag(keyId: String, uid: String) = server.registerKeyTag(keyId, uid).explained()
 }

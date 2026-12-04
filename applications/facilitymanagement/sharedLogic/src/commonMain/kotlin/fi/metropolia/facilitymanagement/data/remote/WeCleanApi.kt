@@ -27,6 +27,7 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import fi.metropolia.facilitymanagement.data.KeyHistoryEntry
 import fi.metropolia.facilitymanagement.data.Restock
 import io.ktor.client.request.header
 
@@ -249,6 +250,7 @@ class WeCleanApi(private val client: HttpClient = createHttpClient()) {
         }.body()
 
     suspend fun returnKey(keyId: String): KeyItem = client.post(Endpoints.keyReturn(keyId)).body()
+    suspend fun getKeyHistory(keyId: String): List<KeyHistoryEntry> = client.get(Endpoints.keyHistory(keyId)).body()
 
     suspend fun getKeyByTag(uid: String): KeyItem = client.get(Endpoints.keyByTag(uid)).body()
 

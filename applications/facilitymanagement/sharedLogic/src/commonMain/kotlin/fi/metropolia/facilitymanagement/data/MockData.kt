@@ -120,7 +120,7 @@ object MockData {
     )
 
     val keys = listOf(
-        KeyItem("key1", "Key Ring #04", "#NF-8821", "Surgery Wing 3B", "Marcus Vance"),
+        KeyItem("key1", "Key Ring #04", "#NF-8821", "Surgery Wing 3B", "Marcus Vance", checkedOutAt = "2026-01-01T06:00:00Z", overdue = true),
         KeyItem("key2", "Key Ring #11", "04A23B1C5D6E80", "Patient Ward 2A", null),
         KeyItem("key3", "Key Ring #12", "#NF-1205", "Patient Ward 2A", "Sarah T."),
         KeyItem("key4", "Key Ring #07", "#NF-3307", "Isolation Unit 1C", "David Kim"),

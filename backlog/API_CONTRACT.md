@@ -327,6 +327,15 @@ The link `weclean://nfc?tag=<UID>` opens the same flow (iOS Shortcuts NFC automa
 - Managers: `POST /areas/{id}/tasks {title}` → 201 checklist; `DELETE /tasks/{taskId}` → 204.
 - `GET /areas` now also returns `tasksDone` and `tasksTotal` for today.
 
+### Key history (part 10)
+
+- Key items now include `checkedOutAt` (ISO UTC of the open checkout, or null) and `overdue`.
+- Overdue rule (server, `overdueSQL`): still out after the holder's shift that day ended (and no later shift that day),
+  or more than 12 h after checkout without a shift. The holder and managers get one `key_overdue` notification.
+- `GET /keys/:id/history?limit=1–200 (default 50)` → newest first:
+  `[{id, userName, checkedOutAt, returnedAt|null, returnedBy|null (someone else returned it), overdue, late, minutes}]`.
+  `late` = returned after the deadline. 404 unknown key set.
+
 ### Stock alerts & reorder (part 9)
 
 - Products now include `minStock` (default 10). Low stock = `0 < stock < minStock`; `?status=` filters use it.

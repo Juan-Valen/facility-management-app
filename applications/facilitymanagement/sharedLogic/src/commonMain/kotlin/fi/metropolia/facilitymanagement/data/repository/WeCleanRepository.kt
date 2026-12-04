@@ -1,6 +1,7 @@
 package fi.metropolia.facilitymanagement.data.repository
 
 import fi.metropolia.facilitymanagement.data.Area
+import fi.metropolia.facilitymanagement.data.KeyHistoryEntry
 import fi.metropolia.facilitymanagement.data.remote.RestockRequest
 import fi.metropolia.facilitymanagement.data.remote.RestockLine
 import fi.metropolia.facilitymanagement.data.suggestedReorder
@@ -122,6 +123,8 @@ interface WeCleanRepository {
     suspend fun getKeys(): Result<List<KeyItem>>
     suspend fun checkoutKey(keyId: String, clientId: String? = null): Result<KeyItem>
     suspend fun returnKey(keyId: String): Result<KeyItem>
+    /** Every check-out of a key set, newest first (part 10). */
+    suspend fun getKeyHistory(keyId: String): Result<List<KeyHistoryEntry>>
     /** NFC scan: Success(null) = no key set has this tag (HTTP 404). [uid] is uppercase hex, see NfcTag. */
     suspend fun findKeyByTag(uid: String): Result<KeyItem?>
     /** "Scan to register": puts the tag [uid] on key set [keyId] (409 if another set has it). */
@@ -200,6 +203,7 @@ class RemoteRepository(private val api: WeCleanApi = WeCleanApi()) : WeCleanRepo
     override suspend fun checkoutKey(keyId: String, clientId: String?) =
         call { api.checkoutKey(keyId, KeyCheckoutRequest(Session.user?.id ?: error("Not logged in")), clientId) }
     override suspend fun returnKey(keyId: String) = call { api.returnKey(keyId) }
+    override suspend fun getKeyHistory(keyId: String) = call { api.getKeyHistory(keyId) }
     override suspend fun findKeyByTag(uid: String): Result<KeyItem?> = try {
         Result.success(api.getKeyByTag(uid))
     } catch (e: CancellationException) {
@@ -503,19 +507,41 @@ class MockRepository(
     // Keys
     override suspend fun getKeys() = ok(keys.values.toList())
 
+    /** keyId → check-outs, newest first. Keys that start out checked out get an entry (key1 overdue). */
+    private val keyHistory = keys.values.filter { it.checkedOutBy != null }.associate { k ->
+        k.id to mutableListOf(KeyHistoryEntry("h-${k.id}", k.checkedOutBy!!, k.checkedOutAt ?: "2026-01-01T06:00:00Z",
+            overdue = k.overdue, minutes = if (k.overdue) 13 * 60 else 60))
+    }.toMutableMap()
+    private var historyCounter = 0
+
+    override suspend fun getKeyHistory(keyId: String): Result<List<KeyHistoryEntry>> {
+        if (keyId !in keys) return fail("404 Unknown key")
+        return ok(keyHistory[keyId].orEmpty().toList())
+    }
+
     override suspend fun checkoutKey(keyId: String, clientId: String?): Result<KeyItem> {
         val key = keys[keyId] ?: return fail("404 Unknown key")
         if (clientId != null && !keyClientIds.add(clientId)) return ok(key) // a retry
         if (key.checkedOutBy != null) return fail("409 Already checked out by ${key.checkedOutBy}")
-        val updated = key.copy(checkedOutBy = Session.user?.name ?: "You")
+        val at = now()
+        val updated = key.copy(checkedOutBy = Session.user?.name ?: "You", checkedOutAt = at, overdue = false)
         keys[keyId] = updated
+        keyHistory.getOrPut(keyId) { mutableListOf() }.add(0, KeyHistoryEntry("h${++historyCounter}", updated.checkedOutBy!!, at))
         return ok(updated)
     }
 
     override suspend fun returnKey(keyId: String): Result<KeyItem> {
         val key = keys[keyId] ?: return fail("404 Unknown key")
-        val updated = key.copy(checkedOutBy = null)
+        val updated = key.copy(checkedOutBy = null, checkedOutAt = null, overdue = false)
         keys[keyId] = updated
+        keyHistory[keyId]?.let { list ->
+            val i = list.indexOfFirst { it.returnedAt == null }
+            if (i >= 0) {
+                val me = Session.user?.name ?: "You"
+                list[i] = list[i].copy(returnedAt = now(), late = list[i].overdue, overdue = false,
+                    returnedBy = me.takeIf { it != list[i].userName })
+            }
+        }
         return ok(updated)
     }
 

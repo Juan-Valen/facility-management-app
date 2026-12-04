@@ -60,6 +60,7 @@ func registerAPI(e *echo.Echo) {
 	api.POST("/keyrings/:id/verify", verifyKeyRingHandler)
 	api.POST("/keys/:id/checkout", checkoutKeyHandler)
 	api.POST("/keys/:id/return", returnKeyHandler)
+	api.GET("/keys/:id/history", keyHistoryHandler)
 
 	// Task checklists (part 6)
 	api.GET("/areas/:id/tasks", getChecklistHandler)

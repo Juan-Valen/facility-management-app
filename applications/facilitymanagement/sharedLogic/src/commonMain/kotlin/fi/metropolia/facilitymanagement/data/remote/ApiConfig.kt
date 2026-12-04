@@ -116,6 +116,7 @@ object Endpoints {
     const val KEYS = "keys"                                               // GET
     fun keyCheckout(keyId: String) = "keys/${keyId.path()}/checkout"      // POST
     fun keyReturn(keyId: String) = "keys/${keyId.path()}/return"          // POST
+    fun keyHistory(keyId: String) = "keys/${keyId.path()}/history"        // GET (part 10)
     fun keyByTag(uid: String) = "keys/by-tag/${uid.path()}"               // GET (NFC scan)
     fun keyTag(keyId: String) = "keys/${keyId.path()}/tag"                // PUT {uid} (register a tag)
 

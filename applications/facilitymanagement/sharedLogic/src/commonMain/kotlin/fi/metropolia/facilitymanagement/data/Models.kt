@@ -125,6 +125,26 @@ data class KeyItem(
     val tag: String,
     val area: String,
     val checkedOutBy: String? = null,
+    /** Part 10: when the open checkout started (ISO UTC) and whether it's overdue (shift ended / 12 h). */
+    val checkedOutAt: String? = null,
+    val overdue: Boolean = false,
+)
+
+/** One check-out of a key set (`GET keys/{id}/history`), newest first. */
+@Serializable
+data class KeyHistoryEntry(
+    val id: String,
+    val userName: String,
+    val checkedOutAt: String,
+    val returnedAt: String? = null,
+    /** Someone else (a manager) returned it. */
+    val returnedBy: String? = null,
+    /** Still out past the deadline. */
+    val overdue: Boolean = false,
+    /** Returned after the deadline. */
+    val late: Boolean = false,
+    /** How long it was (or has been) out. */
+    val minutes: Int = 0,
 )
 
 @Serializable

@@ -1,5 +1,17 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.data.KeyHistoryEntry
+import fi.metropolia.facilitymanagement.data.Dates
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.PriorityHigh
+import androidx.compose.material.icons.filled.History
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -66,13 +78,15 @@ internal fun KeysScreen(vm: KeysViewModel, onOpenNfc: () -> Unit) {
                 busy = key.id in state.busyIds,
                 onCheckout = { vm.checkout(key) },
                 onReturn = { vm.returnKey(key) },
+                onHistory = { vm.openHistory(key) },
             )
         }
     }
+    state.history?.let { KeyHistoryDialog(it, onDismiss = vm::closeHistory) }
 }
 
 @Composable
-private fun KeyRow(key: KeyItem, busy: Boolean, onCheckout: () -> Unit, onReturn: () -> Unit) {
+private fun KeyRow(key: KeyItem, busy: Boolean, onCheckout: () -> Unit, onReturn: () -> Unit, onHistory: () -> Unit) {
     val isOut = key.checkedOutBy != null
     WeCard {
         Column(Modifier.padding(16.dp)) {
@@ -83,20 +97,82 @@ private fun KeyRow(key: KeyItem, busy: Boolean, onCheckout: () -> Unit, onReturn
                     Text(key.name, color = WeColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     Text("${key.tag} • ${key.area}", color = WeColors.Muted, fontSize = 12.sp)
                 }
-                if (isOut) StatusChip("Out: ${key.checkedOutBy}", WeColors.RedBg, WeColors.RedFg)
-                else StatusChip("Available", WeColors.GreenBg, WeColors.GreenFg)
+                when {
+                    key.overdue -> StatusChip("Overdue: ${key.checkedOutBy}", WeColors.RedBg, WeColors.RedFg, Icons.Filled.PriorityHigh)
+                    isOut -> StatusChip("Out: ${key.checkedOutBy}", WeColors.BlueBg, WeColors.BlueFg)
+                    else -> StatusChip("Available", WeColors.GreenBg, WeColors.GreenFg)
+                }
             }
-            Spacer(Modifier.height(10.dp))
+            key.checkedOutAt?.let { at ->
+                Text(
+                    "Since ${Dates.localDateTime(at)}", color = if (key.overdue) WeColors.RedFg else WeColors.Muted, fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 34.dp, top = 4.dp)
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onHistory, modifier = Modifier.heightIn(min = 48.dp)) {
+                Icon(Icons.Filled.History, contentDescription = null, tint = WeColors.Primary, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("History", color = WeColors.Primary, fontSize = 13.sp)
+            }
+            Spacer(Modifier.weight(1f))
             OutlinedButton(
                 onClick = if (isOut) onReturn else onCheckout,
                 enabled = !busy,
                 shape = RoundedCornerShape(8.dp),
                 contentPadding = PaddingValues(horizontal = 14.dp),
-                modifier = Modifier.height(38.dp).align(Alignment.End)
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 if (busy) CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(14.dp), color = WeColors.Navy)
                 else Text(if (isOut) "Return key" else "Check out", color = WeColors.Navy, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KeyHistoryDialog(state: KeyHistoryState, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${state.keyName} – history") },
+        text = {
+            when {
+                state.isLoading -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = WeColors.Teal)
+                }
+                state.error != null -> Text(state.error, color = WeColors.RedFg)
+                state.entries.isEmpty() -> Text("This key set hasn't been checked out yet.", color = WeColors.Muted)
+                else -> LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(state.entries, key = { it.id }) { e -> KeyHistoryRow(e) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+@Composable
+private fun KeyHistoryRow(e: KeyHistoryEntry) {
+    val returned = e.returnedAt?.let { Dates.localDateTime(it) }
+    val summary = buildString {
+        append("${e.userName}: out ${Dates.localDateTime(e.checkedOutAt)}")
+        if (returned != null) append(", returned $returned") else append(", not returned yet")
+        if (e.overdue) append(", overdue") else if (e.late) append(", returned late")
+    }
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = summary }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(e.userName, color = WeColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            when {
+                e.overdue -> StatusChip("Overdue", WeColors.RedBg, WeColors.RedFg)
+                e.late -> StatusChip("Late", WeColors.RedBg, WeColors.RedFg)
+                e.returnedAt == null -> StatusChip("Out", WeColors.BlueBg, WeColors.BlueFg)
+            }
+        }
+        Text("Out ${Dates.localDateTime(e.checkedOutAt)} · ${Dates.duration(e.minutes)}", color = WeColors.Muted, fontSize = 12.sp)
+        if (returned != null) {
+            Text("Returned $returned${e.returnedBy?.let { " by $it" } ?: ""}", color = WeColors.Muted, fontSize = 12.sp)
         }
     }
 }

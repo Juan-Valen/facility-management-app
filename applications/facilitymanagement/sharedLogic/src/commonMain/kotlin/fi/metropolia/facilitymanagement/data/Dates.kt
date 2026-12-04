@@ -140,6 +140,20 @@ object Dates {
         return "${(minutes / 60).toString().padStart(2, '0')}:${(minutes % 60).toString().padStart(2, '0')}"
     }
 
+    /** "4.12. 14:05" in local time (Finnish day.month. order). */
+    fun localDateTime(isoUtc: String, offset: (Long) -> Long = ::localOffsetMillis): String {
+        val millis = epochMillisOf(isoUtc) ?: return ""
+        val d = fromEpochDay((millis + offset(millis)).floorDiv(86_400_000L))
+        return "${d.day}.${d.month}. ${localTime(isoUtc, offset)}"
+    }
+
+    /** "45 min", "3 h 5 min", "2 d 4 h". */
+    fun duration(minutes: Int): String = when {
+        minutes < 60 -> "${maxOf(minutes, 0)} min"
+        minutes < 24 * 60 -> if (minutes % 60 == 0) "${minutes / 60} h" else "${minutes / 60} h ${minutes % 60} min"
+        else -> "${minutes / (24 * 60)} d ${minutes % (24 * 60) / 60} h"
+    }
+
     fun shortLabel(iso: String): String =
         "${DAY_SHORT[isoDayOfWeek(epochOf(iso)) - 1]}, ${monthLabel(iso)} ${dayOfMonth(iso)}"
 }

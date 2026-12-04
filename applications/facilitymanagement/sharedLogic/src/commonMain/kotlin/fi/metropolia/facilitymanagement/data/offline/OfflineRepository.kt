@@ -348,6 +348,10 @@ class OfflineRepository(
         }
     }
 
+    override suspend fun getKeyHistory(keyId: String) = read({ server.getKeyHistory(keyId).onSuccess { keep("history_$keyId", it) } }) {
+        load<List<fi.metropolia.facilitymanagement.data.KeyHistoryEntry>>("history_$keyId")
+    }
+
     override suspend fun registerKeyTag(keyId: String, uid: String) = onlineOnly { server.registerKeyTag(keyId, uid).onSuccess(::updateKey) }
 
     // ---- Notifications (live only) ----
