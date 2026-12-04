@@ -58,6 +58,15 @@ func registerAPI(e *echo.Echo) {
 	api.POST("/keys/:id/checkout", checkoutKeyHandler)
 	api.POST("/keys/:id/return", returnKeyHandler)
 
+	// Task checklists (part 6)
+	api.GET("/areas/:id/tasks", getChecklistHandler)
+	api.POST("/areas/:id/tasks", addAreaTaskHandler, manager)
+	api.DELETE("/tasks/:taskId", removeAreaTaskHandler, manager)
+	api.POST("/tasks/:taskId/done", tickTaskHandler)
+	api.DELETE("/tasks/:taskId/done", untickTaskHandler)
+	api.POST("/task-photos", uploadTaskPhotoHandler)
+	api.GET("/task-photos/:id", getTaskPhotoHandler)
+
 	// Chat (#21–#29)
 	api.GET("/chat/me", chatMeHandler)
 	api.GET("/chat/contacts", chatContactsHandler)

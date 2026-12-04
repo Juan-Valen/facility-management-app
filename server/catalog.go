@@ -42,6 +42,9 @@ type AreaJSON struct {
 	LastCleaned string        `json:"lastCleaned"`
 	Chemicals   []string      `json:"chemicals"`
 	KeyRings    []KeyRingJSON `json:"keyRings"`
+	// Today's checklist progress (part 6).
+	TasksDone  int `json:"tasksDone"`
+	TasksTotal int `json:"tasksTotal"`
 }
 
 type KeyItemJSON struct {
@@ -262,7 +265,10 @@ func getAreasHandler(c *echo.Context) error {
 func loadAreas(ctx context.Context) ([]AreaJSON, error) {
 	rows, err := Db.QueryContext(ctx, `
 		SELECT a.area_id, a.name, COALESCE(NULLIF(a.code, ''), a.addrees_city, ''), COALESCE(cl.name, ''),
-		       (SELECT max(au.created_at) FROM audits au WHERE au.area_id = a.area_id)
+		       (SELECT max(au.created_at) FROM audits au WHERE au.area_id = a.area_id),
+		       (SELECT count(*) FROM area_tasks t JOIN task_runs r ON r.task_id = t.task_id AND r.run_date = current_date
+		        WHERE t.area_id = a.area_id AND t.active),
+		       (SELECT count(*) FROM area_tasks t WHERE t.area_id = a.area_id AND t.active)
 		FROM areas a LEFT JOIN clients cl ON cl.client_id = a.client_id
 		ORDER BY a.area_id`)
 	if err != nil {
@@ -276,7 +282,7 @@ func loadAreas(ctx context.Context) ([]AreaJSON, error) {
 			a    AreaJSON
 			last sql.NullTime
 		)
-		if err := rows.Scan(&id, &a.Name, &a.Zone, &a.Category, &last); err != nil {
+		if err := rows.Scan(&id, &a.Name, &a.Zone, &a.Category, &last, &a.TasksDone, &a.TasksTotal); err != nil {
 			rows.Close()
 			return nil, err
 		}

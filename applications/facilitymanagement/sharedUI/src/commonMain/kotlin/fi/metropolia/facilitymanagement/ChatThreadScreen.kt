@@ -613,7 +613,7 @@ private fun InputBar(
 /** Decodes JPEG bytes off the main thread. Null while decoding or if the bytes aren't an image. */
 @OptIn(ExperimentalResourceApi::class)
 @Composable
-private fun rememberDecodedImage(jpeg: ByteArray): ImageBitmap? {
+internal fun rememberDecodedImage(jpeg: ByteArray): ImageBitmap? {
     val bitmap by produceState<ImageBitmap?>(null, jpeg) {
         value = withContext(Dispatchers.Default) { runCatching { jpeg.decodeToImageBitmap() }.getOrNull() }
     }

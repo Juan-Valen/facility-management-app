@@ -68,6 +68,33 @@ data class Area(
     val lastCleaned: String,
     val chemicals: List<String> = emptyList(),
     val keyRings: List<KeyRing> = emptyList(),
+    /** Today's checklist progress. */
+    val tasksDone: Int = 0,
+    val tasksTotal: Int = 0,
+)
+
+/** One task on an area's checklist, and whether it was done on the checklist's day. */
+@Serializable
+data class AreaTask(
+    val id: String,
+    val title: String,
+    val done: Boolean = false,
+    val doneBy: String? = null,
+    val doneAt: String? = null,
+    val note: String? = null,
+    val photoId: String? = null,
+    /** The signed-in user ticked it (they can untick it). */
+    val mine: Boolean = false,
+)
+
+@Serializable
+data class Checklist(
+    val areaId: String,
+    val date: String,
+    val tasks: List<AreaTask> = emptyList(),
+    val done: Int = 0,
+    val total: Int = 0,
+    val percent: Int = 0,
 )
 
 @Serializable

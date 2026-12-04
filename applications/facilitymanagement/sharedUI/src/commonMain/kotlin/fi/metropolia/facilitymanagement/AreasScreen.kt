@@ -35,6 +35,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -51,7 +54,7 @@ import fi.metropolia.facilitymanagement.data.KeyKind
 import fi.metropolia.facilitymanagement.data.KeyRing
 
 @Composable
-internal fun AreasScreen(vm: AreasViewModel) {
+internal fun AreasScreen(vm: AreasViewModel, onOpenChecklist: (Area) -> Unit = {}) {
     val state by vm.uiState.collectAsState()
     val areas = state.visibleAreas
 
@@ -72,6 +75,7 @@ internal fun AreasScreen(vm: AreasViewModel) {
                 audited = area.id in state.auditedAreaIds,
                 onNfcCheck = vm::verifyKeyRing,
                 onAudit = { vm.logAudit(area.id) },
+                onChecklist = { onOpenChecklist(area) },
             )
         }
     }
@@ -108,6 +112,7 @@ private fun AreaCard(
     audited: Boolean,
     onNfcCheck: (String) -> Unit,
     onAudit: () -> Unit,
+    onChecklist: () -> Unit,
 ) {
     WeCard {
         Column(Modifier.padding(16.dp)) {
@@ -166,6 +171,19 @@ private fun AreaCard(
                 Spacer(Modifier.height(14.dp))
             }
 
+            OutlinedButton(
+                onClick = onChecklist,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                shape = RoundedCornerShape(10.dp),
+            ) {
+                Icon(Icons.Outlined.Checklist, contentDescription = null, tint = WeColors.Navy, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (area.tasksTotal > 0) "Checklist • ${area.tasksDone} / ${area.tasksTotal} done today" else "Checklist",
+                    color = WeColors.Navy, fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
             Button(
                 onClick = onAudit,
                 enabled = !audited && !auditing,

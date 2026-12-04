@@ -97,6 +97,13 @@ object Endpoints {
     fun areaAudits(areaId: String) = "areas/${areaId.path()}/audits"      // POST
     fun keyRingVerify(keyRingId: String) = "keyrings/${keyRingId.path()}/verify" // POST
 
+    // Task checklists
+    fun areaTasks(areaId: String) = "areas/${areaId.path()}/tasks"       // GET ?date=, POST {title} (managers)
+    fun task(taskId: String) = "tasks/${taskId.path()}"                   // DELETE (managers)
+    fun taskDone(taskId: String) = "tasks/${taskId.path()}/done"          // POST {date,note,photoId}, DELETE ?date=
+    const val TASK_PHOTOS = "task-photos"                                 // POST image/jpeg
+    fun taskPhoto(id: String) = "task-photos/${id.path()}"                // GET → image/jpeg
+
     // Keys
     const val KEYS = "keys"                                               // GET
     fun keyCheckout(keyId: String) = "keys/${keyId.path()}/checkout"      // POST

@@ -52,6 +52,16 @@ data class NewShiftRequest(
     val notes: String = "",
 )
 
+/** POST tasks/{id}/done */
+@Serializable
+data class TickTaskRequest(val date: String? = null, val note: String? = null, val photoId: String? = null)
+
+@Serializable
+data class AddTaskRequest(val title: String)
+
+@Serializable
+data class TaskPhotoResponse(val photoId: String)
+
 /** PUT keys/{id}/tag — puts an NFC tag (UID, uppercase hex) on a key set. */
 @Serializable
 data class RegisterTagRequest(val uid: String)

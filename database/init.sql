@@ -544,6 +544,61 @@ END $$;
 ALTER TABLE orders ALTER COLUMN status SET DEFAULT 'PENDING';
 CREATE INDEX IF NOT EXISTS orders_pending ON orders (created_at) WHERE status = 'PENDING';
 
+/* -- Part 6: task checklists per area -- */
+-- The checklist template of an area (managers edit it). Removing a task sets active = FALSE so old runs keep their task.
+CREATE TABLE IF NOT EXISTS area_tasks
+(
+    task_id SERIAL NOT NULL,
+    area_id INT NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    position INT NOT NULL DEFAULT 0,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (task_id),
+    FOREIGN KEY (area_id) REFERENCES areas(area_id)
+);
+CREATE INDEX IF NOT EXISTS area_tasks_by_area ON area_tasks (area_id, position) WHERE active;
+
+-- Photo proof for a done task (JPEG, max 5 MB like chat photos).
+CREATE TABLE IF NOT EXISTS task_photos
+(
+    photo_id SERIAL NOT NULL,
+    uploaded_by INT NOT NULL,
+    data BYTEA NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (photo_id),
+    FOREIGN KEY (uploaded_by) REFERENCES users(user_id)
+);
+
+-- A task done on a day (one row per task per day; the shift is filled in when one matches).
+CREATE TABLE IF NOT EXISTS task_runs
+(
+    run_id SERIAL NOT NULL,
+    task_id INT NOT NULL,
+    run_date DATE NOT NULL,
+    shift_id INT NULL,
+    done_by INT NOT NULL,
+    done_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    photo_id INT NULL,
+    note VARCHAR(500) NULL,
+    PRIMARY KEY (run_id),
+    UNIQUE (task_id, run_date),
+    FOREIGN KEY (task_id) REFERENCES area_tasks(task_id),
+    FOREIGN KEY (shift_id) REFERENCES shifts(shift_id) ON DELETE SET NULL,
+    FOREIGN KEY (done_by) REFERENCES users(user_id),
+    FOREIGN KEY (photo_id) REFERENCES task_photos(photo_id)
+);
+CREATE INDEX IF NOT EXISTS task_runs_by_date ON task_runs (run_date);
+
+-- Seed: a standard checklist for every area that has none.
+INSERT INTO area_tasks (area_id, title, position)
+SELECT a.area_id, t.title, t.position
+FROM areas a
+CROSS JOIN (VALUES (1, 'Empty bins and replace liners'), (2, 'Wipe and disinfect touch surfaces'),
+                   (3, 'Vacuum or mop floors'), (4, 'Restock paper, soap and sanitizer'),
+                   (5, 'Store chemicals safely and lock the cupboard')) AS t(position, title)
+WHERE NOT EXISTS (SELECT 1 FROM area_tasks x WHERE x.area_id = a.area_id);
+
 /* <<< END OF WECLEAN APP ADDITIONS (new parts are added above this line) */
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO appuser;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO appuser;

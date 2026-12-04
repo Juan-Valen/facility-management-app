@@ -52,6 +52,15 @@ object MockData {
         Product("PRD-6300", "6430099990007", "PureHands Alcohol Sanitizer", "70% Ethanol Hand Rub Gel | 500ml Pump", 40, "Dermatologically tested."),
     )
 
+    /** Standard checklist every demo area gets. */
+    val checklist = listOf(
+        "Empty bins and replace liners", "Wipe and disinfect touch surfaces", "Vacuum or mop floors",
+        "Restock paper, soap and sanitizer", "Store chemicals safely and lock the cupboard",
+    )
+
+    /** Tests can pin "today" for the demo checklist (null = the mock clock). */
+    var today: String? = null
+
     /** Staff for shift planning in demo mode. */
     val people = listOf(
         UserSummary("u1", "Aino Virtanen", role = "Worker"),

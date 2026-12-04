@@ -318,6 +318,15 @@ The link `weclean://nfc?tag=<UID>` opens the same flow (iOS Shortcuts NFC automa
 - Order `status` is `PENDING` (a cleaner's order), `APPROVED` or `REJECTED`; orders carry `userName`.
 - Users whose `role` is not one of the three get 403 on every `/api` route.
 
+### Task checklists (part 6)
+
+- `GET /areas/{id}/tasks?date=YYYY-MM-DD` (default today) → `{areaId, date, tasks: [{id, title, done, doneBy, doneAt, note, photoId, mine}], done, total, percent}`.
+- `POST /tasks/{taskId}/done {date?, note?, photoId?}` → the checklist. Idempotent; future dates → 400; `photoId` must be your own upload.
+- `DELETE /tasks/{taskId}/done?date=` → the checklist. Only who ticked it, or a manager (403 otherwise).
+- `POST /task-photos` (raw `image/jpeg`, max 5 MB) → 201 `{photoId}`; `GET /task-photos/{id}` → `image/jpeg`.
+- Managers: `POST /areas/{id}/tasks {title}` → 201 checklist; `DELETE /tasks/{taskId}` → 204.
+- `GET /areas` now also returns `tasksDone` and `tasksTotal` for today.
+
 ### Chat (#21–#29)
 
 In-app chat between roles (Manager, Supervisor, Worker), one-to-one, WhatsApp-style.

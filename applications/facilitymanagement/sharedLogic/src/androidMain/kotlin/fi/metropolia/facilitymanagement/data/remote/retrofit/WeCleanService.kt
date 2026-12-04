@@ -8,6 +8,10 @@ import fi.metropolia.facilitymanagement.data.ChatUser
 import fi.metropolia.facilitymanagement.data.Conversation
 import fi.metropolia.facilitymanagement.data.KeyItem
 import fi.metropolia.facilitymanagement.data.Me
+import fi.metropolia.facilitymanagement.data.Checklist
+import fi.metropolia.facilitymanagement.data.remote.AddTaskRequest
+import fi.metropolia.facilitymanagement.data.remote.TickTaskRequest
+import fi.metropolia.facilitymanagement.data.remote.TaskPhotoResponse
 import fi.metropolia.facilitymanagement.data.OrderSummary
 import fi.metropolia.facilitymanagement.data.UserSummary
 import fi.metropolia.facilitymanagement.data.remote.NewShiftRequest
@@ -131,6 +135,27 @@ interface WeCleanService {
     suspend fun verifyKeyRing(@Path("keyRingId") keyRingId: String, @Body request: KeyVerifyRequest): KeyVerifyResponse
 
     // Keys
+    @GET("areas/{id}/tasks")
+    suspend fun getChecklist(@Path("id") areaId: String, @Query("date") date: String?): Checklist
+
+    @POST("areas/{id}/tasks")
+    suspend fun addAreaTask(@Path("id") areaId: String, @Body request: AddTaskRequest): Checklist
+
+    @DELETE("tasks/{id}")
+    suspend fun removeAreaTask(@Path("id") taskId: String): Response<Unit>
+
+    @POST("tasks/{id}/done")
+    suspend fun tickTask(@Path("id") taskId: String, @Body request: TickTaskRequest): Checklist
+
+    @DELETE("tasks/{id}/done")
+    suspend fun untickTask(@Path("id") taskId: String, @Query("date") date: String): Checklist
+
+    @POST(Endpoints.TASK_PHOTOS)
+    suspend fun uploadTaskPhoto(@Body jpeg: RequestBody): TaskPhotoResponse
+
+    @GET("task-photos/{id}")
+    suspend fun downloadTaskPhoto(@Path("id") id: String): ResponseBody
+
     @GET(Endpoints.KEYS)
     suspend fun getKeys(): List<KeyItem>
 

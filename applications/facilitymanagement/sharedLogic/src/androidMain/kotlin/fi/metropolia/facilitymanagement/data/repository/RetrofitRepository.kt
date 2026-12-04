@@ -13,6 +13,10 @@ import fi.metropolia.facilitymanagement.data.remote.LoginRequest
 import fi.metropolia.facilitymanagement.data.remote.LoginResponse
 import fi.metropolia.facilitymanagement.data.remote.NewProductRequest
 import fi.metropolia.facilitymanagement.data.remote.NewShiftRequest
+import fi.metropolia.facilitymanagement.data.remote.AddTaskRequest
+import fi.metropolia.facilitymanagement.data.remote.TickTaskRequest
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import fi.metropolia.facilitymanagement.data.remote.Session
 import fi.metropolia.facilitymanagement.data.remote.SetQuantityRequest
 import fi.metropolia.facilitymanagement.data.remote.retrofit.RetrofitClient
@@ -79,6 +83,19 @@ class RetrofitRepository(private val service: WeCleanService = RetrofitClient.cr
     override suspend fun logAudit(areaId: String, note: String?) = call { service.logAudit(areaId, AuditRequest(note)) }
     override suspend fun verifyKeyRing(keyRingId: String, nfcTag: String?) =
         call { service.verifyKeyRing(keyRingId, KeyVerifyRequest(nfcTag)) }
+
+    override suspend fun getChecklist(areaId: String, date: String?) = call { service.getChecklist(areaId, date) }
+    override suspend fun addAreaTask(areaId: String, title: String) = call { service.addAreaTask(areaId, AddTaskRequest(title)) }
+    override suspend fun removeAreaTask(taskId: String) = call<Unit> {
+        val r = service.removeAreaTask(taskId)
+        if (!r.isSuccessful) throw ApiHttpException(r.code(), r.errorBody()?.string())
+    }
+    override suspend fun tickTask(taskId: String, date: String, note: String?, photoId: String?) =
+        call { service.tickTask(taskId, TickTaskRequest(date, note, photoId)) }
+    override suspend fun untickTask(taskId: String, date: String) = call { service.untickTask(taskId, date) }
+    override suspend fun uploadTaskPhoto(jpeg: ByteArray) =
+        call { service.uploadTaskPhoto(jpeg.toRequestBody("image/jpeg".toMediaType())).photoId }
+    override suspend fun downloadTaskPhoto(photoId: String) = call { service.downloadTaskPhoto(photoId).use { it.bytes() } }
 
     override suspend fun getKeys() = call { service.getKeys() }
     override suspend fun checkoutKey(keyId: String) =

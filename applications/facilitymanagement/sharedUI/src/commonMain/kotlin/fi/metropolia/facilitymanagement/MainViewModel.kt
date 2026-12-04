@@ -20,6 +20,8 @@ data class MainUiState(
     val showNfc: Boolean = false,
     /** Settings: full screen from the header. */
     val showSettings: Boolean = false,
+    /** Checklist of this area: full screen from an area card. */
+    val checklistAreaId: String? = null,
 )
 
 /** App-level navigation only; each tab owns its own ViewModel. */
@@ -27,7 +29,11 @@ class MainViewModel : ViewModel() {
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
-    fun selectTab(tab: MainTab) = _uiState.update { it.copy(selectedTab = tab, showCart = false, showNfc = false, showSettings = false) }
+    fun selectTab(tab: MainTab) = _uiState.update {
+        it.copy(selectedTab = tab, showCart = false, showNfc = false, showSettings = false, checklistAreaId = null)
+    }
+    fun openChecklist(areaId: String) = _uiState.update { it.copy(selectedTab = MainTab.Areas, checklistAreaId = areaId) }
+    fun closeChecklist() = _uiState.update { it.copy(checklistAreaId = null) }
     fun openSettings() = _uiState.update { it.copy(showSettings = true) }
     fun closeSettings() = _uiState.update { it.copy(showSettings = false) }
     fun openCart() = _uiState.update { it.copy(selectedTab = MainTab.Supplies, showCart = true, showNfc = false) }

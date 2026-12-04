@@ -47,6 +47,15 @@ class BackendRepository(private val server: WeCleanRepository) : WeCleanReposito
     override suspend fun logAudit(areaId: String, note: String?) = server.logAudit(areaId, note).explained()
     override suspend fun verifyKeyRing(keyRingId: String, nfcTag: String?) = server.verifyKeyRing(keyRingId, nfcTag).explained()
 
+    override suspend fun getChecklist(areaId: String, date: String?) = server.getChecklist(areaId, date).explained()
+    override suspend fun addAreaTask(areaId: String, title: String) = server.addAreaTask(areaId, title).explained()
+    override suspend fun removeAreaTask(taskId: String) = server.removeAreaTask(taskId).explained()
+    override suspend fun tickTask(taskId: String, date: String, note: String?, photoId: String?) =
+        server.tickTask(taskId, date, note, photoId).explained()
+    override suspend fun untickTask(taskId: String, date: String) = server.untickTask(taskId, date).explained()
+    override suspend fun uploadTaskPhoto(jpeg: ByteArray) = server.uploadTaskPhoto(jpeg).explained()
+    override suspend fun downloadTaskPhoto(photoId: String) = server.downloadTaskPhoto(photoId).explained()
+
     override suspend fun getKeys() = server.getKeys().explained()
     override suspend fun checkoutKey(keyId: String) = server.checkoutKey(keyId).explained()
     override suspend fun returnKey(keyId: String) = server.returnKey(keyId).explained()

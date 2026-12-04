@@ -60,6 +60,7 @@ fun App(onSignOut: (() -> Unit)? = null) {
     val chatVm: ChatViewModel = viewModel { ChatViewModel() }
     val nfcVm: NfcViewModel = viewModel { NfcViewModel() }
     val settingsVm: SettingsViewModel = viewModel { SettingsViewModel() }
+    val checklistVm: ChecklistViewModel = viewModel { ChecklistViewModel() }
     val themeMode by Settings.app.themeMode.collectAsState()
 
     val nav by mainVm.uiState.collectAsState()
@@ -78,6 +79,7 @@ fun App(onSignOut: (() -> Unit)? = null) {
     // Android back on the Cart screen returns to Supplies instead of closing the app.
     PlatformBackHandler(enabled = nav.showCart) { mainVm.closeCart() }
     PlatformBackHandler(enabled = nav.showSettings) { mainVm.closeSettings() }
+    PlatformBackHandler(enabled = nav.checklistAreaId != null) { checklistVm.close(); mainVm.closeChecklist(); areasVm.refresh() }
     PlatformBackHandler(enabled = nav.showNfc) { mainVm.closeNfc(); keysVm.refresh() }
 
     // weclean://nfc?tag=<UID> (iOS Shortcuts automation, adb) → same flow as a scan.
@@ -124,7 +126,7 @@ fun App(onSignOut: (() -> Unit)? = null) {
                         when (nav.selectedTab) {
                             MainTab.Shifts -> shiftsVm.refresh()
                             MainTab.Supplies -> suppliesVm.refresh()
-                            MainTab.Areas -> areasVm.refresh()
+                            MainTab.Areas -> if (nav.checklistAreaId != null) checklistVm.refresh() else areasVm.refresh()
                             MainTab.Keys -> keysVm.refresh()
                             MainTab.Chats -> chatVm.refreshConversations()
                         }
@@ -169,7 +171,12 @@ fun App(onSignOut: (() -> Unit)? = null) {
                     nav.showNfc -> NfcScreen(nfcVm, onBack = { mainVm.closeNfc(); keysVm.refresh() })
                     nav.selectedTab == MainTab.Shifts -> ShiftsScreen(shiftsVm)
                     nav.selectedTab == MainTab.Supplies -> SuppliesScreen(suppliesVm, onOpenCart = mainVm::openCart)
-                    nav.selectedTab == MainTab.Areas -> AreasScreen(areasVm)
+                    nav.checklistAreaId != null -> ChecklistScreen(checklistVm, onBack = {
+                        checklistVm.close(); mainVm.closeChecklist(); areasVm.refresh()
+                    })
+                    nav.selectedTab == MainTab.Areas -> AreasScreen(areasVm, onOpenChecklist = { area ->
+                        checklistVm.open(area.id, area.name); mainVm.openChecklist(area.id)
+                    })
                     nav.selectedTab == MainTab.Keys -> KeysScreen(keysVm, onOpenNfc = mainVm::openNfc)
                     nav.selectedTab == MainTab.Chats -> ChatsScreen(chatVm)
                 }

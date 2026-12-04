@@ -42,4 +42,11 @@ class DatesTest {
         assertEquals("Thu, Nov 19", Dates.shortLabel("2026-11-19"))
         assertEquals("2027-01-01", Dates.addDays("2026-12-31", 1))
     }
+
+    @Test
+    fun serverTimestampsShowInLocalTime() {
+        assertEquals("04:50", Dates.localTime("2026-12-04T02:50:52Z") { 2 * 3_600_000L })  // Helsinki winter
+        assertEquals("23:10", Dates.localTime("2026-12-04T03:10:00Z") { -4 * 3_600_000L }) // previous day
+        assertEquals("", Dates.localTime("yesterday"))
+    }
 }

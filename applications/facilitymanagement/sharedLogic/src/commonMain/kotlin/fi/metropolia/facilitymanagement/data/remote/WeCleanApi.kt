@@ -8,6 +8,7 @@ import fi.metropolia.facilitymanagement.data.ChatUser
 import fi.metropolia.facilitymanagement.data.Conversation
 import fi.metropolia.facilitymanagement.data.KeyItem
 import fi.metropolia.facilitymanagement.data.Me
+import fi.metropolia.facilitymanagement.data.Checklist
 import fi.metropolia.facilitymanagement.data.OrderSummary
 import fi.metropolia.facilitymanagement.data.UserSummary
 import fi.metropolia.facilitymanagement.data.Product
@@ -192,6 +193,25 @@ class WeCleanApi(private val client: HttpClient = createHttpClient()) {
 
     suspend fun verifyKeyRing(keyRingId: String, request: KeyVerifyRequest): KeyVerifyResponse =
         client.post(Endpoints.keyRingVerify(keyRingId)) { setBody(request) }.body()
+
+    // Task checklists
+    suspend fun getChecklist(areaId: String, date: String?): Checklist =
+        client.get(Endpoints.areaTasks(areaId)) { if (date != null) parameter("date", date) }.body()
+    suspend fun addAreaTask(areaId: String, request: AddTaskRequest): Checklist =
+        client.post(Endpoints.areaTasks(areaId)) { setBody(request) }.body()
+    suspend fun removeAreaTask(taskId: String) {
+        client.delete(Endpoints.task(taskId))
+    }
+    suspend fun tickTask(taskId: String, request: TickTaskRequest): Checklist =
+        client.post(Endpoints.taskDone(taskId)) { setBody(request) }.body()
+    suspend fun untickTask(taskId: String, date: String): Checklist =
+        client.delete(Endpoints.taskDone(taskId)) { parameter("date", date) }.body()
+    suspend fun uploadTaskPhoto(jpeg: ByteArray): TaskPhotoResponse =
+        client.post(Endpoints.TASK_PHOTOS) {
+            contentType(ContentType.Image.JPEG)
+            setBody(jpeg)
+        }.body()
+    suspend fun downloadTaskPhoto(id: String): ByteArray = client.get(Endpoints.taskPhoto(id)).body()
 
     // Keys
     suspend fun getKeys(): List<KeyItem> = client.get(Endpoints.KEYS).body()

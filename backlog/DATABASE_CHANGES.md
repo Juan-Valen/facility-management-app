@@ -69,3 +69,15 @@ Uses `users.role` from Part 0 (Manager / Supervisor / Worker). Only `orders` cha
 
 **⚠ Review:** Supervisors get the same rights as Managers (plan shifts, approve orders, register NFC tags, add products,
 dashboard, change roles). If supervisors should have fewer rights, change `CanManage()` in `server/roles.go`.
+
+## Part 6 — task checklists per area
+
+| Table | Why |
+|---|---|
+| `area_tasks` (area, title, position, `active`) + index | The checklist template of an area. Managers add tasks; removing one sets `active = FALSE` so history keeps its task |
+| `task_photos` (uploaded_by, JPEG `BYTEA`, max 5 MB) | Optional photo proof (same limits as chat photos) |
+| `task_runs` (task, `run_date`, optional `shift_id` → shifts `ON DELETE SET NULL`, done_by, done_at, optional photo, note) + **UNIQUE (task_id, run_date)** + index on date | A task done on a day. Ticking is idempotent (one row per task per day, first person kept). The shift is filled in automatically when the user has a shift in that area that day |
+| Seed: five standard tasks for every area without a checklist | Demo |
+
+**⚠ Review:** checklists are per day (`run_date`), not per shift; a shift link is stored when one matches.
+If two shifts a day must each do the full checklist, the unique key should become `(task_id, shift_id)`.

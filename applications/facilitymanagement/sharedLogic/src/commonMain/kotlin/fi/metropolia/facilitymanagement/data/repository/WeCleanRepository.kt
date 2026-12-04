@@ -9,6 +9,10 @@ import fi.metropolia.facilitymanagement.data.Dates
 import fi.metropolia.facilitymanagement.data.KeyItem
 import fi.metropolia.facilitymanagement.data.MockData
 import fi.metropolia.facilitymanagement.data.Me
+import fi.metropolia.facilitymanagement.data.AreaTask
+import fi.metropolia.facilitymanagement.data.Checklist
+import fi.metropolia.facilitymanagement.data.remote.AddTaskRequest
+import fi.metropolia.facilitymanagement.data.remote.TickTaskRequest
 import fi.metropolia.facilitymanagement.data.OrderSummary
 import fi.metropolia.facilitymanagement.data.Permissions
 import fi.metropolia.facilitymanagement.data.Role
@@ -77,6 +81,19 @@ interface WeCleanRepository {
     suspend fun logAudit(areaId: String, note: String? = null): Result<AuditResponse>
     suspend fun verifyKeyRing(keyRingId: String, nfcTag: String?): Result<KeyVerifyResponse>
 
+    // Task checklists
+    /** The area's checklist for [date] (null = today on the server). */
+    suspend fun getChecklist(areaId: String, date: String? = null): Result<Checklist>
+    /** Managers edit the checklist. */
+    suspend fun addAreaTask(areaId: String, title: String): Result<Checklist>
+    suspend fun removeAreaTask(taskId: String): Result<Unit>
+    /** Marks the task done (idempotent); returns the area's checklist. */
+    suspend fun tickTask(taskId: String, date: String, note: String? = null, photoId: String? = null): Result<Checklist>
+    suspend fun untickTask(taskId: String, date: String): Result<Checklist>
+    /** Uploads a JPEG photo proof; returns its id for [tickTask]. */
+    suspend fun uploadTaskPhoto(jpeg: ByteArray): Result<String>
+    suspend fun downloadTaskPhoto(photoId: String): Result<ByteArray>
+
     // Keys
     suspend fun getKeys(): Result<List<KeyItem>>
     suspend fun checkoutKey(keyId: String): Result<KeyItem>
@@ -136,6 +153,15 @@ class RemoteRepository(private val api: WeCleanApi = WeCleanApi()) : WeCleanRepo
     override suspend fun logAudit(areaId: String, note: String?) = call { api.logAudit(areaId, AuditRequest(note)) }
     override suspend fun verifyKeyRing(keyRingId: String, nfcTag: String?) =
         call { api.verifyKeyRing(keyRingId, KeyVerifyRequest(nfcTag)) }
+
+    override suspend fun getChecklist(areaId: String, date: String?) = call { api.getChecklist(areaId, date) }
+    override suspend fun addAreaTask(areaId: String, title: String) = call { api.addAreaTask(areaId, AddTaskRequest(title)) }
+    override suspend fun removeAreaTask(taskId: String) = call { api.removeAreaTask(taskId) }
+    override suspend fun tickTask(taskId: String, date: String, note: String?, photoId: String?) =
+        call { api.tickTask(taskId, TickTaskRequest(date, note, photoId)) }
+    override suspend fun untickTask(taskId: String, date: String) = call { api.untickTask(taskId, date) }
+    override suspend fun uploadTaskPhoto(jpeg: ByteArray) = call { api.uploadTaskPhoto(jpeg).photoId }
+    override suspend fun downloadTaskPhoto(photoId: String) = call { api.downloadTaskPhoto(photoId) }
 
     override suspend fun getKeys() = call { api.getKeys() }
     override suspend fun checkoutKey(keyId: String) =
@@ -327,6 +353,69 @@ class MockRepository(
         val verified = ring.present && (ring.nfcTag == null || ring.nfcTag == nfcTag)
         return ok(KeyVerifyResponse(keyRingId, verified))
     }
+
+    // Task checklists: each demo area gets the standard checklist.
+    private data class Run(val by: String, val at: String, val note: String?, val photoId: String?)
+    private val tasks = MockData.areas.flatMap { a ->
+        MockData.checklist.mapIndexed { i, title -> Triple("${a.id}-t${i + 1}", a.id, title) }
+    }.toMutableList()
+    private val runs = mutableMapOf<Pair<String, String>, Run>() // (taskId, date) -> run
+    private val photos = mutableMapOf<String, ByteArray>()
+    private var taskCounter = 100
+    private fun today() = now().take(10).let { MockData.today ?: it }
+
+    private fun checklist(areaId: String, date: String): Checklist {
+        val me = Session.user?.name ?: "You"
+        val list = tasks.filter { it.second == areaId }.map { (id, _, title) ->
+            val r = runs[id to date]
+            AreaTask(id, title, r != null, r?.by, r?.at, r?.note, r?.photoId, mine = r?.by == me)
+        }
+        val done = list.count { it.done }
+        return Checklist(areaId, date, list, done, list.size, if (list.isEmpty()) 0 else done * 100 / list.size)
+    }
+
+    override suspend fun getChecklist(areaId: String, date: String?): Result<Checklist> {
+        if (MockData.areas.none { it.id == areaId }) return fail("404 Unknown area")
+        return ok(checklist(areaId, date ?: today()))
+    }
+
+    override suspend fun addAreaTask(areaId: String, title: String): Result<Checklist> {
+        if (role == Role.Worker) return fail("403 Your role can't do this")
+        if (title.isBlank()) return fail("400 Title is required")
+        tasks += Triple("t${++taskCounter}", areaId, title.trim())
+        return ok(checklist(areaId, today()))
+    }
+
+    override suspend fun removeAreaTask(taskId: String): Result<Unit> {
+        if (role == Role.Worker) return fail("403 Your role can't do this")
+        if (!tasks.removeAll { it.first == taskId }) return fail("404 Unknown task")
+        return ok(Unit)
+    }
+
+    override suspend fun tickTask(taskId: String, date: String, note: String?, photoId: String?): Result<Checklist> {
+        val task = tasks.firstOrNull { it.first == taskId } ?: return fail("404 Unknown task")
+        val key = taskId to date
+        val old = runs[key]
+        runs[key] = old?.copy(note = note ?: old.note, photoId = photoId ?: old.photoId)
+            ?: Run(Session.user?.name ?: "You", now(), note, photoId)
+        return ok(checklist(task.second, date))
+    }
+
+    override suspend fun untickTask(taskId: String, date: String): Result<Checklist> {
+        val task = tasks.firstOrNull { it.first == taskId } ?: return fail("404 Unknown task")
+        val r = runs[taskId to date]
+        if (r != null && r.by != (Session.user?.name ?: "You") && role == Role.Worker) return fail("403 Only the person who did it or a manager")
+        runs.remove(taskId to date)
+        return ok(checklist(task.second, date))
+    }
+
+    override suspend fun uploadTaskPhoto(jpeg: ByteArray): Result<String> {
+        val id = "p${photos.size + 1}"
+        photos[id] = jpeg
+        return ok(id)
+    }
+
+    override suspend fun downloadTaskPhoto(photoId: String) = photos[photoId]?.let { ok(it) } ?: fail("404 Unknown photo")
 
     // Keys
     override suspend fun getKeys() = ok(keys.values.toList())

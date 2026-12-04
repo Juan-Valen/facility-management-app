@@ -120,6 +120,26 @@ object Dates {
     fun dayOfMonth(iso: String): Int = iso.substring(8, 10).toInt()
 
     /** e.g. "Thu, Nov 19". */
+    /** Epoch millis of a UTC timestamp from the server ("2026-12-04T02:50:52Z"); null if it isn't one. */
+    fun epochMillisOf(isoUtc: String): Long? {
+        if (isoUtc.length < 19 || isoUtc[10] != 'T') return null
+        return try {
+            val day = epochOf(isoUtc.take(10))
+            val h = isoUtc.substring(11, 13).toInt(); val m = isoUtc.substring(14, 16).toInt(); val sec = isoUtc.substring(17, 19).toInt()
+            ((day * 86_400L) + h * 3600L + m * 60L + sec) * 1000L
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** "HH:MM" in the device's time zone for a server UTC timestamp ([offset] is injectable for tests). */
+    fun localTime(isoUtc: String, offset: (Long) -> Long = ::localOffsetMillis): String {
+        val millis = epochMillisOf(isoUtc) ?: return ""
+        val local = millis + offset(millis)
+        val minutes = (local.mod(86_400_000L) / 60_000L).toInt()
+        return "${(minutes / 60).pad()}:${(minutes % 60).pad()}"
+    }
+
     fun shortLabel(iso: String): String =
         "${DAY_SHORT[isoDayOfWeek(epochOf(iso)) - 1]}, ${monthLabel(iso)} ${dayOfMonth(iso)}"
 }
