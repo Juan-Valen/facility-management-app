@@ -137,7 +137,7 @@ object Dates {
         val millis = epochMillisOf(isoUtc) ?: return ""
         val local = millis + offset(millis)
         val minutes = (local.mod(86_400_000L) / 60_000L).toInt()
-        return "${(minutes / 60).pad()}:${(minutes % 60).pad()}"
+        return "${(minutes / 60).toString().padStart(2, '0')}:${(minutes % 60).toString().padStart(2, '0')}"
     }
 
     fun shortLabel(iso: String): String =

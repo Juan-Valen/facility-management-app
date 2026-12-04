@@ -178,7 +178,7 @@ func chatContactsHandler(c *echo.Context) error {
 
 // markDelivered: messages from others in conv that reached me now count as Delivered.
 func markDelivered(ctx context.Context, userID int, conv int) error {
-	q := `UPDATE messages SET status = 'Delivered', updated_at = date_trunc('milliseconds', clock_timestamp())
+	q := `UPDATE messages SET status = 'Delivered', updated_at = GREATEST(date_trunc('milliseconds', clock_timestamp()), updated_at + interval '1 millisecond')
 		WHERE sender_id <> $1 AND status = 'Sent'
 		  AND conversation_id IN (SELECT conversation_id FROM conversation_members WHERE user_id = $1)`
 	args := []any{userID}
@@ -495,7 +495,7 @@ func chatReadHandler(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if _, err := Db.ExecContext(ctx, `UPDATE messages SET status = 'Read', updated_at = date_trunc('milliseconds', clock_timestamp())
+	if _, err := Db.ExecContext(ctx, `UPDATE messages SET status = 'Read', updated_at = GREATEST(date_trunc('milliseconds', clock_timestamp()), updated_at + interval '1 millisecond')
 		WHERE conversation_id = $1 AND sender_id <> $2 AND status <> 'Read'`, conv, u.ID); err != nil {
 		return internalError(c, err)
 	}
@@ -536,7 +536,7 @@ func chatDeleteHandler(c *echo.Context) error {
 	}
 	defer tx.Rollback()
 	if _, err := tx.ExecContext(ctx, `UPDATE messages SET text = '', deleted = TRUE, image_id = NULL,
-		updated_at = date_trunc('milliseconds', clock_timestamp()) WHERE message_id = $1`, msgID); err != nil {
+		updated_at = GREATEST(date_trunc('milliseconds', clock_timestamp()), updated_at + interval '1 millisecond') WHERE message_id = $1`, msgID); err != nil {
 		return internalError(c, err)
 	}
 	if image.Valid {
