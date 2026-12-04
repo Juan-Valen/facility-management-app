@@ -44,3 +44,16 @@ Server-side notes:
 - The server reads `DATABASE_URL` (no password in the code any more).
 - Your original routes (`POST /areas`, `/products`, `/spots`, …) are unchanged. The app uses the new `/api/...` routes.
 - In `areas.go` and `products.go`, `rows.Scan(&product)` / `rows.Scan(&prod)` pass a whole struct; `database/sql` can't scan into a struct, so those two legacy routes return 500. The app doesn't use them, so I left them as they are.
+
+## Part 4 — shifts, cart & orders, audits, key checkouts
+
+New tables only; nothing existing changed.
+
+| Table | Why |
+|---|---|
+| `shifts` (date, title, `user_id`, type Normal/Training/Hazardous, start/end `TIME`, optional `area_id` or free-text `location`, notes, `created_by`) + index on date | Shifts screen (API #2, #3); managers create/delete. **⚠ review**: one worker per shift row — a shift for two people is two rows |
+| `cart_items` (`user_id`, `product_id`, quantity > 0; PK user+product) | Server-side cart (API #7–#11), so it survives reinstalls and works on two devices |
+| `orders` (user, status, created_at) + `order_items` (order, product, quantity) | Checkout (API #12) and order history (#13). Checkout is one transaction: locks the products `FOR UPDATE` in id order, checks stock, inserts the order, lowers `products.stock`, empties the cart. Tested with concurrent checkouts: never oversells |
+| `audits` (area, user, note, created_at) + index | "Log custodial audit" (API #16). The newest audit is the area's `lastCleaned` ("Cleaned 3h ago") |
+| `key_checkouts` (set, user, checked_out_at, returned_at, returned_by) + **unique partial index: one open checkout per set** + index | Key check-out/return (API #19, #20) and the holder shown on key sets and NFC look-ups; `keysOut` in area stats. Rows are never deleted, so this is also the key history (part 10) |
+| Seed: three shifts per weekday from 3 days ago to 10 days ahead, only when `shifts` is empty | Demo data; dates follow the day the DB is created |

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/labstack/echo/v5"
@@ -68,6 +69,11 @@ func scanProduct(row interface{ Scan(...any) error }) (ProductJSON, error) {
 		return p, err
 	}
 	p.ID = productID(id)
+	p.Details = productDetails(unit, typ, price)
+	return p, nil
+}
+
+func productDetails(unit, typ string, price float64) string {
 	var parts []string
 	if unit != "" {
 		parts = append(parts, "Unit: "+unit)
@@ -78,8 +84,7 @@ func scanProduct(row interface{ Scan(...any) error }) (ProductJSON, error) {
 	if price > 0 {
 		parts = append(parts, fmt.Sprintf("Price: %.2f €", price))
 	}
-	p.Details = strings.Join(parts, " · ")
-	return p, nil
+	return strings.Join(parts, " · ")
 }
 
 func queryProducts(ctx context.Context, where string, args ...any) ([]ProductJSON, error) {
@@ -257,7 +262,7 @@ func getAreasHandler(c *echo.Context) error {
 func loadAreas(ctx context.Context) ([]AreaJSON, error) {
 	rows, err := Db.QueryContext(ctx, `
 		SELECT a.area_id, a.name, COALESCE(NULLIF(a.code, ''), a.addrees_city, ''), COALESCE(cl.name, ''),
-		       NULL::timestamptz
+		       (SELECT max(au.created_at) FROM audits au WHERE au.area_id = a.area_id)
 		FROM areas a LEFT JOIN clients cl ON cl.client_id = a.client_id
 		ORDER BY a.area_id`)
 	if err != nil {
@@ -334,7 +339,21 @@ func lastCleanedText(t sql.NullTime) string {
 	if !t.Valid {
 		return "No audit logged yet"
 	}
-	return "Last audit " + t.Time.Format("2006-01-02 15:04")
+	return "Cleaned " + agoText(time.Since(t.Time))
+}
+
+// agoText: "just now", "25m ago", "3h ago", "2d ago".
+func agoText(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm ago", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%dh ago", int(d.Hours()))
+	default:
+		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
+	}
 }
 
 // GET /api/areas/stats
@@ -349,7 +368,7 @@ func getAreaStatsHandler(c *echo.Context) error {
 	err := Db.QueryRowContext(ctx, `SELECT
 		(SELECT count(*) FROM areas),
 		(SELECT count(DISTINCT product_id) FROM areas_supplies),
-		0`).Scan(&stats.ActiveZones, &stats.Chemicals, &stats.KeysOut)
+		(SELECT count(*) FROM key_checkouts WHERE returned_at IS NULL)`).Scan(&stats.ActiveZones, &stats.Chemicals, &stats.KeysOut)
 	if err != nil {
 		return internalError(c, err)
 	}
@@ -373,7 +392,8 @@ func loadKeySets(ctx context.Context, extra string, args ...any) ([]keySet, erro
 	rows, err := Db.QueryContext(ctx, `
 		SELECT st.set_id, st.name, COALESCE(st.spot, 0), COALESCE(st.set, 0),
 		       COALESCE(st.nfc_uid, st.rfid, ''), COALESCE(a.name, ''), COALESCE(a.area_id, 0),
-		       NULL::text
+		       (SELECT u.name FROM key_checkouts kc JOIN users u ON u.user_id = kc.user_id
+		        WHERE kc.set_id = st.set_id AND kc.returned_at IS NULL LIMIT 1)
 		FROM sets st
 		LEFT JOIN spots sp ON sp.spot = st.spot
 		LEFT JOIN areas a ON a.area_id = sp.area_id

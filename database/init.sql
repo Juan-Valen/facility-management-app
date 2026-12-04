@@ -432,6 +432,105 @@ BEGIN
     END IF;
 END $$;
 
+/* -- Part 4: data the app had only on the device -- */
+CREATE TABLE IF NOT EXISTS shifts
+(
+    shift_id SERIAL NOT NULL,
+    shift_date DATE NOT NULL,
+    title VARCHAR(100) NOT NULL,
+    user_id INT NOT NULL,                       -- who works the shift
+    type VARCHAR(20) NOT NULL DEFAULT 'Normal' CHECK (type IN ('Normal', 'Training', 'Hazardous')),
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    area_id INT NULL,
+    location VARCHAR(250) NULL,                 -- free text when there is no area
+    notes VARCHAR(1000) NOT NULL DEFAULT '',
+    created_by INT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (shift_id),
+    FOREIGN KEY (user_id) REFERENCES users(user_id),
+    FOREIGN KEY (area_id) REFERENCES areas(area_id),
+    FOREIGN KEY (created_by) REFERENCES users(user_id)
+);
+CREATE INDEX IF NOT EXISTS shifts_by_date ON shifts (shift_date);
+
+-- Server-side cart per user (API #7–#11).
+CREATE TABLE IF NOT EXISTS cart_items
+(
+    user_id INT NOT NULL,
+    product_id INT NOT NULL,
+    quantity INT NOT NULL CHECK (quantity > 0),
+    added_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (user_id, product_id),
+    FOREIGN KEY (user_id) REFERENCES users(user_id),
+    FOREIGN KEY (product_id) REFERENCES products(product_id)
+);
+
+CREATE TABLE IF NOT EXISTS orders
+(
+    order_id SERIAL NOT NULL,
+    user_id INT NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'PLACED',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (order_id),
+    FOREIGN KEY (user_id) REFERENCES users(user_id)
+);
+CREATE INDEX IF NOT EXISTS orders_by_user ON orders (user_id, created_at);
+
+CREATE TABLE IF NOT EXISTS order_items
+(
+    order_id INT NOT NULL,
+    product_id INT NOT NULL,
+    quantity INT NOT NULL CHECK (quantity > 0),
+    PRIMARY KEY (order_id, product_id),
+    FOREIGN KEY (order_id) REFERENCES orders(order_id),
+    FOREIGN KEY (product_id) REFERENCES products(product_id)
+);
+
+-- "Log custodial audit" on an area (API #16); the newest one is the area's "last cleaned".
+CREATE TABLE IF NOT EXISTS audits
+(
+    audit_id SERIAL NOT NULL,
+    area_id INT NOT NULL,
+    user_id INT NOT NULL,
+    note VARCHAR(500) NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (audit_id),
+    FOREIGN KEY (area_id) REFERENCES areas(area_id),
+    FOREIGN KEY (user_id) REFERENCES users(user_id)
+);
+CREATE INDEX IF NOT EXISTS audits_by_area ON audits (area_id, created_at);
+
+-- Who took a key set and when it came back (API #19, #20). One open checkout per set.
+CREATE TABLE IF NOT EXISTS key_checkouts
+(
+    checkout_id SERIAL NOT NULL,
+    set_id INT NOT NULL,
+    user_id INT NOT NULL,
+    checked_out_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    returned_at TIMESTAMPTZ NULL,
+    returned_by INT NULL,
+    PRIMARY KEY (checkout_id),
+    FOREIGN KEY (set_id) REFERENCES sets(set_id),
+    FOREIGN KEY (user_id) REFERENCES users(user_id),
+    FOREIGN KEY (returned_by) REFERENCES users(user_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS key_checkouts_one_open ON key_checkouts (set_id) WHERE returned_at IS NULL;
+CREATE INDEX IF NOT EXISTS key_checkouts_by_set ON key_checkouts (set_id, checked_out_at);
+
+-- Seed: two weeks of shifts around today (only when the table is empty).
+INSERT INTO shifts (shift_date, title, user_id, type, start_time, end_time, area_id, notes)
+SELECT d::date, v.title, u.user_id, v.type, v.start_t::time, v.end_t::time, v.area_id, v.notes
+FROM generate_series(current_date - 3, current_date + 10, interval '1 day') AS d
+CROSS JOIN (VALUES
+    ('Sanitization', 'bob.johnson@example.com', 'Normal', '07:00', '15:00', 1, 'Standard surface sanitization.'),
+    ('Deep clean', 'alice.williams@example.com', 'Hazardous', '16:00', '22:00', 2, 'Use full PPE in the lab wing.'),
+    ('New cleaner training', 'mikebrown@example.com', 'Training', '09:00', '13:00', 3, '')
+) AS v(title, email, type, start_t, end_t, area_id, notes)
+JOIN users u ON u.email = v.email
+WHERE extract(isodow FROM d) < 6 AND NOT EXISTS (SELECT 1 FROM shifts)
+  AND EXISTS (SELECT 1 FROM areas a WHERE a.area_id = v.area_id);
+
 /* <<< END OF WECLEAN APP ADDITIONS (new parts are added above this line) */
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO appuser;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO appuser;

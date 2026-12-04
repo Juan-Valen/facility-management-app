@@ -29,6 +29,27 @@ func registerAPI(e *echo.Echo) {
 	api.GET("/keys/by-tag/:uid", getKeyByTagHandler)
 	api.PUT("/keys/:id/tag", registerKeyTagHandler)
 
+	// Shifts
+	api.GET("/shifts", getShiftsHandler)
+	api.GET("/shifts/:id", getShiftHandler)
+	api.POST("/shifts", createShiftHandler)
+	api.DELETE("/shifts/:id", deleteShiftHandler)
+
+	// Cart & orders
+	api.GET("/cart", getCartHandler)
+	api.DELETE("/cart", clearCartHandler)
+	api.POST("/cart/items", addToCartHandler)
+	api.PUT("/cart/items/:productId", setCartItemHandler)
+	api.DELETE("/cart/items/:productId", removeCartItemHandler)
+	api.POST("/cart/checkout", checkoutHandler)
+	api.GET("/orders", getOrdersHandler)
+
+	// Audits, key rings, key checkouts
+	api.POST("/areas/:id/audits", logAuditHandler)
+	api.POST("/keyrings/:id/verify", verifyKeyRingHandler)
+	api.POST("/keys/:id/checkout", checkoutKeyHandler)
+	api.POST("/keys/:id/return", returnKeyHandler)
+
 	// Chat (#21–#29)
 	api.GET("/chat/me", chatMeHandler)
 	api.GET("/chat/contacts", chatContactsHandler)

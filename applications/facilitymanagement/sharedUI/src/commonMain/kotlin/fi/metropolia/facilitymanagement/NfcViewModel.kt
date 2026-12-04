@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import fi.metropolia.facilitymanagement.data.KeyItem
 import fi.metropolia.facilitymanagement.data.NfcTag
 import fi.metropolia.facilitymanagement.data.repository.SERVER_DOWN
+import fi.metropolia.facilitymanagement.data.repository.ServerError
 import fi.metropolia.facilitymanagement.data.repository.WeCleanRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -190,7 +191,7 @@ class NfcViewModel(
                 .onFailure { e ->
                     val text = e.message.orEmpty()
                     _uiState.update {
-                        it.copy(status = if ("409" in text) NfcStatus.Problem("This tag is already on another key set.", NfcProblem.Failed) else problemFor(e))
+                        it.copy(status = if ((e as? ServerError)?.status == 409 || "409" in text) NfcStatus.Problem("This tag is already on another key set.", NfcProblem.Failed) else problemFor(e))
                     }
                 }
             _uiState.update { it.copy(busy = false) }

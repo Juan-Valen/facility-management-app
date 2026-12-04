@@ -296,6 +296,18 @@ The link `weclean://nfc?tag=<UID>` opens the same flow (iOS Shortcuts NFC automa
 
 ---
 
+### Implemented on the Go server (part 4)
+
+- `GET /shifts?from&to` (max 62 days), `GET /shifts/{id}`, `POST /shifts`
+  `{date, title, employeeId, type, startTime "HH:MM", endTime, areaId?, location?, notes?}`, `DELETE /shifts/{id}`.
+  Shift JSON also carries `employeeId`, `areaId`, `startTime`, `endTime` (the app ignores unknown keys).
+- Cart #7–#12 and orders #13 as above. `POST /cart/items` adds to the quantity already in the cart; `PUT` sets it
+  (0 removes). 409 `{"message":"only N in stock"}` above stock, 409 on checkout if stock ran out meanwhile.
+- `POST /areas/{id}/audits` → 201 `{id: "AUD-1", areaId, createdAt}`.
+- `POST /keyrings/{id}/verify` uses the **key set id** (same ids as `/keys`): verified = tag matches and the set isn't out.
+- `POST /keys/{id}/checkout` checks the set out to the signed-in user (the `employeeId` body is ignored);
+  409 if it is already out. `return` is idempotent.
+
 ### Chat (#21–#29)
 
 In-app chat between roles (Manager, Supervisor, Worker), one-to-one, WhatsApp-style.
