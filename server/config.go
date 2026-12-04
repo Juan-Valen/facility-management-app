@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -25,6 +26,9 @@ type Config struct {
 	EntraTenantID      string
 	EntraAudiences     []string
 	EntraRequiredScope string
+	// EntraCIAMDomain: for an Entra External ID tenant, the ciamlogin.com subdomain (e.g. "sivus"), so the
+	// signing keys are read from <domain>.ciamlogin.com. Empty for a workforce tenant.
+	EntraCIAMDomain string
 
 	// CORSOrigins are the web origins allowed to call the API from a browser. Empty: none (the mobile
 	// apps don't need CORS).
@@ -35,6 +39,8 @@ type Config struct {
 	// TrustProxy: take the client IP from X-Forwarded-For (only behind your own reverse proxy).
 	TrustProxy bool
 }
+
+var ciamDomainPattern = regexp.MustCompile(`^[a-z0-9-]{1,63}$`)
 
 // Cfg is set in main (and in tests).
 var Cfg = defaultConfig()
@@ -61,6 +67,7 @@ func loadConfig() Config {
 	c.EntraTenantID = env("ENTRA_TENANT_ID", "")
 	c.EntraAudiences = list(env("ENTRA_AUDIENCE", ""))
 	c.EntraRequiredScope = env("ENTRA_REQUIRED_SCOPE", "")
+	c.EntraCIAMDomain = strings.TrimSuffix(env("ENTRA_CIAM_DOMAIN", ""), ".ciamlogin.com")
 	c.CORSOrigins = list(env("CORS_ALLOWED_ORIGINS", ""))
 	if v, err := strconv.ParseFloat(env("RATE_LIMIT_RPS", ""), 64); err == nil && v >= 0 {
 		c.RateLimitRPS = v
@@ -79,6 +86,9 @@ func (c Config) validate() error {
 	case "entra":
 		if !uuidPattern.MatchString(c.EntraTenantID) {
 			return errors.New("AUTH_MODE=entra needs ENTRA_TENANT_ID (the directory/tenant GUID)")
+		}
+		if c.EntraCIAMDomain != "" && !ciamDomainPattern.MatchString(c.EntraCIAMDomain) {
+			return errors.New("ENTRA_CIAM_DOMAIN must be just the subdomain, e.g. sivus")
 		}
 		if len(c.EntraAudiences) == 0 {
 			return errors.New("AUTH_MODE=entra needs ENTRA_AUDIENCE (the API's client id or api:// URI)")

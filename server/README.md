@@ -37,6 +37,7 @@ production checklist. `weclean-server -healthcheck` is the container health prob
 | `FCM_CREDENTIALS_FILE` | – | Path to the Firebase service-account JSON (**never commit it**). Without these two, notifications are only in the in-app inbox |
 | `ENTRA_TENANT_ID` | – | `AUTH_MODE=entra`: the directory (tenant) GUID. Tokens from other tenants are refused |
 | `ENTRA_AUDIENCE` | – | `AUTH_MODE=entra`: accepted `aud` values, comma-separated: the API app's client id (v2 tokens) and/or its `api://…` App ID URI (v1 tokens) |
+| `ENTRA_CIAM_DOMAIN` | – | Entra External ID (CIAM) tenant, which is what the app signs in with: the `ciamlogin.com` subdomain, e.g. `sivus`. Signing keys are then read from `<domain>.ciamlogin.com`; the issuer `https://<tenant>.ciamlogin.com/<tenant>/v2.0` is accepted |
 | `ENTRA_REQUIRED_SCOPE` | – | Optional: delegated scope the token must carry in `scp`, e.g. `access_as_user` |
 | `CORS_ALLOWED_ORIGINS` | – | Exact `https://` web origins allowed by CORS, comma-separated. Empty = no CORS (the mobile apps don't need it) |
 | `RATE_LIMIT_RPS` / `RATE_LIMIT_BURST` | `20` / `60` | Requests per second (and burst) per client IP; `RATE_LIMIT_RPS=0` turns it off. Many phones behind one office IP share it: raise it if you see 429s |
@@ -51,7 +52,7 @@ In dev mode, debug builds of the app send the signed-in email as `X-Dev-User` (n
 
 Token checks live in `entra.go` (standard library only): RS256 signature against the tenant's published
 keys (`/discovery/v2.0/keys`, cached 24 h, refetched on an unknown `kid` at most once a minute), issuer
-(`login.microsoftonline.com/<tenant>/v2.0` or `sts.windows.net/<tenant>/`), `tid`, `aud`, `exp`/`nbf`
+(`login.microsoftonline.com/<tenant>/v2.0`, `sts.windows.net/<tenant>/`, or for External ID `<tenant>.ciamlogin.com/<tenant>/v2.0`), `tid`, `aud`, `exp`/`nbf`
 (2 min skew), optional `scp`, and an `oid` GUID. A first sign-in links the token's `oid` to the users row
 with the same email; after that the `oid` decides. New people start as `Worker`. Tokens are never logged.
 

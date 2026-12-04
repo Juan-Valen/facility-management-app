@@ -107,6 +107,8 @@ internal object WeColors {
     val Accent get() = p.accent
     /** Main action buttons: brand blue in light; in dark the muted [Accent] (no glowing pastel fill). */
     val ButtonFill get() = if (p.dark) p.accent else p.primary
+    /** Centre of the NFC/barcode scan target: teal in light; muted [Accent] in dark (no pastel glow). */
+    val ScanDisc get() = if (p.dark) p.accent else p.teal
     val OnAccent = Color.White
     val Canvas get() = p.canvas
     /** Cards, bars and sheets (was Color.White). */

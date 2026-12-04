@@ -257,7 +257,7 @@ internal fun ScanCard(
                 Box(Modifier.size(outer).clip(CircleShape).background(WeColors.ScanRing1))
                 Box(Modifier.size(outer * 0.81f).clip(CircleShape).background(WeColors.ScanRing2))
                 Box(Modifier.size(outer * 0.67f).clip(CircleShape).background(WeColors.ScanRing3))
-                Box(Modifier.size(outer * 0.5f).clip(CircleShape).background(WeColors.Teal), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(outer * 0.5f).clip(CircleShape).background(WeColors.ScanDisc), contentAlignment = Alignment.Center) {
                     Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(outer * 0.24f))
                 }
             }

@@ -54,7 +54,14 @@ type entraValidator struct {
 	lastAttempt time.Time
 }
 
-func newEntraValidator(tenant string, audiences []string, requiredScope string) *entraValidator {
+// newEntraValidator accepts tokens from a workforce tenant (login.microsoftonline.com) and from an
+// Entra External ID / CIAM tenant (<tenant>.ciamlogin.com), which is what the app signs in with.
+// ciamDomain ("sivus" for sivus.ciamlogin.com) picks the CIAM key endpoint; empty uses the workforce one.
+func newEntraValidator(tenant string, audiences []string, requiredScope string, ciamDomain string) *entraValidator {
+	jwks := "https://login.microsoftonline.com/" + tenant + "/discovery/v2.0/keys"
+	if ciamDomain != "" {
+		jwks = "https://" + ciamDomain + ".ciamlogin.com/" + tenant + "/discovery/v2.0/keys"
+	}
 	return &entraValidator{
 		tenant:        tenant,
 		audiences:     audiences,
@@ -62,8 +69,9 @@ func newEntraValidator(tenant string, audiences []string, requiredScope string) 
 		issuers: []string{
 			"https://login.microsoftonline.com/" + tenant + "/v2.0",
 			"https://sts.windows.net/" + tenant + "/",
+			"https://" + tenant + ".ciamlogin.com/" + tenant + "/v2.0", // External ID (CIAM)
 		},
-		jwksURL: "https://login.microsoftonline.com/" + tenant + "/discovery/v2.0/keys",
+		jwksURL: jwks,
 		client:  &http.Client{Timeout: 10 * time.Second},
 		now:     time.Now,
 	}

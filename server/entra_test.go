@@ -91,7 +91,7 @@ func (ft *fakeTenant) publish(kid string, k *rsa.PrivateKey) {
 }
 
 func (ft *fakeTenant) validator() *entraValidator {
-	v := newEntraValidator(testTenant, []string{testAudience, "client-id-guid"}, testScope)
+	v := newEntraValidator(testTenant, []string{testAudience, "client-id-guid"}, testScope, "")
 	v.jwksURL = ft.server.URL
 	v.now = func() time.Time { return testNow }
 	return v
@@ -149,6 +149,29 @@ func TestEntraAcceptsV1IssuerAndAudienceList(t *testing.T) {
 	c["aud"] = []string{"something-else", "client-id-guid"}
 	if _, err := ft.validator().Validate(context.Background(), signRS256(t, "key-a", testKeys(t)[0], c)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestEntraAcceptsExternalIDIssuer(t *testing.T) {
+	ft := newFakeTenant(t)
+	c := goodClaims()
+	c["iss"] = "https://" + testTenant + ".ciamlogin.com/" + testTenant + "/v2.0"
+	if _, err := ft.validator().Validate(context.Background(), signRS256(t, "key-a", testKeys(t)[0], c)); err != nil {
+		t.Fatal(err)
+	}
+	// Another tenant's CIAM issuer is still refused.
+	c["iss"] = "https://99999999-2222-3333-4444-555555555555.ciamlogin.com/99999999-2222-3333-4444-555555555555/v2.0"
+	if _, err := ft.validator().Validate(context.Background(), signRS256(t, "key-a", testKeys(t)[0], c)); err == nil {
+		t.Fatal("foreign CIAM issuer accepted")
+	}
+}
+
+func TestEntraCIAMKeyEndpoint(t *testing.T) {
+	if got := newEntraValidator(testTenant, []string{testAudience}, "", "sivus").jwksURL; got != "https://sivus.ciamlogin.com/"+testTenant+"/discovery/v2.0/keys" {
+		t.Fatalf("jwks %s", got)
+	}
+	if got := newEntraValidator(testTenant, []string{testAudience}, "", "").jwksURL; !strings.HasPrefix(got, "https://login.microsoftonline.com/") {
+		t.Fatalf("jwks %s", got)
 	}
 }
 
@@ -258,7 +281,10 @@ func TestConfigValidation(t *testing.T) {
 		"entra no tenant": func(c *Config) { c.AuthMode, c.EntraAudiences = "entra", []string{testAudience} },
 		"entra no aud":    func(c *Config) { c.AuthMode, c.EntraTenantID = "entra", testTenant },
 		"cors star":       func(c *Config) { c.CORSOrigins = []string{"*"} },
-		"cors http":       func(c *Config) { c.CORSOrigins = []string{"http://evil.example.com"} },
+		"ciam url": func(c *Config) {
+			c.AuthMode, c.EntraTenantID, c.EntraAudiences, c.EntraCIAMDomain = "entra", testTenant, []string{testAudience}, "https://evil"
+		},
+		"cors http": func(c *Config) { c.CORSOrigins = []string{"http://evil.example.com"} },
 	}
 	for name, change := range bad {
 		c := defaultConfig()

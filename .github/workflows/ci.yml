@@ -3,9 +3,11 @@
 name: CI
 
 on:
+  # Every branch push (feature branches too) and every pull request into main.
   push:
-    branches: [main, Tanvir]
+    branches: ["**"]
   pull_request:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:

@@ -24,7 +24,7 @@ func main() {
 	}
 	switch Cfg.AuthMode {
 	case "entra":
-		entra = newEntraValidator(Cfg.EntraTenantID, Cfg.EntraAudiences, Cfg.EntraRequiredScope)
+		entra = newEntraValidator(Cfg.EntraTenantID, Cfg.EntraAudiences, Cfg.EntraRequiredScope, Cfg.EntraCIAMDomain)
 	case "dev":
 		log.Println("WARNING: AUTH_MODE=dev trusts the X-Dev-User header. Local development only; use AUTH_MODE=entra on any reachable server.")
 	}
