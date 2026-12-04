@@ -18,6 +18,8 @@ data class MainUiState(
     val showCart: Boolean = false,
     /** NFC key scan is a full screen opened from Keys (or by a weclean://nfc link). */
     val showNfc: Boolean = false,
+    /** Settings: full screen from the header. */
+    val showSettings: Boolean = false,
 )
 
 /** App-level navigation only; each tab owns its own ViewModel. */
@@ -25,7 +27,9 @@ class MainViewModel : ViewModel() {
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
-    fun selectTab(tab: MainTab) = _uiState.update { it.copy(selectedTab = tab, showCart = false, showNfc = false) }
+    fun selectTab(tab: MainTab) = _uiState.update { it.copy(selectedTab = tab, showCart = false, showNfc = false, showSettings = false) }
+    fun openSettings() = _uiState.update { it.copy(showSettings = true) }
+    fun closeSettings() = _uiState.update { it.copy(showSettings = false) }
     fun openCart() = _uiState.update { it.copy(selectedTab = MainTab.Supplies, showCart = true, showNfc = false) }
     fun closeCart() = _uiState.update { it.copy(showCart = false) }
     fun openNfc() = _uiState.update { it.copy(selectedTab = MainTab.Keys, showNfc = true, showCart = false) }

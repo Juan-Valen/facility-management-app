@@ -15,7 +15,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
+import fi.metropolia.facilitymanagement.data.settings.Settings
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -57,6 +57,8 @@ fun App(onSignOut: (() -> Unit)? = null) {
     val keysVm: KeysViewModel = viewModel { KeysViewModel() }
     val chatVm: ChatViewModel = viewModel { ChatViewModel() }
     val nfcVm: NfcViewModel = viewModel { NfcViewModel() }
+    val settingsVm: SettingsViewModel = viewModel { SettingsViewModel() }
+    val themeMode by Settings.app.themeMode.collectAsState()
 
     val nav by mainVm.uiState.collectAsState()
     // App only observes the small slices it needs; each screen collects its own state,
@@ -73,6 +75,7 @@ fun App(onSignOut: (() -> Unit)? = null) {
 
     // Android back on the Cart screen returns to Supplies instead of closing the app.
     PlatformBackHandler(enabled = nav.showCart) { mainVm.closeCart() }
+    PlatformBackHandler(enabled = nav.showSettings) { mainVm.closeSettings() }
     PlatformBackHandler(enabled = nav.showNfc) { mainVm.closeNfc(); keysVm.refresh() }
 
     // weclean://nfc?tag=<UID> (iOS Shortcuts automation, adb) → same flow as a scan.
@@ -102,7 +105,7 @@ fun App(onSignOut: (() -> Unit)? = null) {
     // An open chat is full screen (own top bar, input at the bottom), like WhatsApp.
     val fullScreenChat = nav.selectedTab == MainTab.Chats && chatThreadOpen
 
-    MaterialTheme {
+    WeCleanTheme(themeMode) {
         Scaffold(
             containerColor = WeColors.Canvas,
             snackbarHost = { SnackbarHost(snackbar) },
@@ -120,11 +123,11 @@ fun App(onSignOut: (() -> Unit)? = null) {
                         }
                     },
                     onCart = mainVm::openCart,
-                    onSignOut = onSignOut,
+                    onSettings = { settingsVm.checkServer(); mainVm.openSettings() },
                 )
             },
             bottomBar = {
-                if (!fullScreenChat) NavigationBar(containerColor = Color.White, tonalElevation = 2.dp) {
+                if (!fullScreenChat) NavigationBar(containerColor = WeColors.Surface, tonalElevation = 2.dp) {
                     MainTab.entries.forEach { tab ->
                         NavigationBarItem(
                             selected = nav.selectedTab == tab,
@@ -154,6 +157,7 @@ fun App(onSignOut: (() -> Unit)? = null) {
         ) { innerPadding ->
             Box(Modifier.fillMaxSize().padding(innerPadding)) {
                 when {
+                    nav.showSettings -> SettingsScreen(settingsVm, onBack = mainVm::closeSettings, onSignOut = onSignOut)
                     nav.showCart -> CartScreen(suppliesVm, onBack = mainVm::closeCart)
                     nav.showNfc -> NfcScreen(nfcVm, onBack = { mainVm.closeNfc(); keysVm.refresh() })
                     nav.selectedTab == MainTab.Shifts -> ShiftsScreen(shiftsVm)

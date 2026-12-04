@@ -88,7 +88,7 @@ private fun StatsRow(stats: AreaStats) {
 
 @Composable
 private fun StatTile(icon: ImageVector, value: String, label: String, modifier: Modifier) {
-    Surface(modifier, color = Color.White, shape = RoundedCornerShape(14.dp), shadowElevation = 1.dp) {
+    Surface(modifier, color = WeColors.Surface, shape = RoundedCornerShape(14.dp), shadowElevation = 1.dp) {
         Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, contentDescription = null, tint = WeColors.Navy, modifier = Modifier.size(20.dp))
             Spacer(Modifier.height(4.dp))
@@ -127,7 +127,7 @@ private fun AreaCard(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         area.chemicals.forEach { chem ->
                             Row(
-                                Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White).padding(horizontal = 10.dp, vertical = 6.dp),
+                                Modifier.clip(RoundedCornerShape(8.dp)).background(WeColors.Surface).padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Spacer(Modifier.size(5.dp).clip(CircleShape).background(WeColors.Navy))
@@ -171,7 +171,7 @@ private fun AreaCard(
                 enabled = !audited && !auditing,
                 modifier = Modifier.fillMaxWidth().height(46.dp),
                 shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = WeColors.Navy),
+                colors = ButtonDefaults.buttonColors(containerColor = WeColors.Accent, contentColor = WeColors.OnAccent),
             ) {
                 Icon(Icons.Filled.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -203,7 +203,7 @@ private fun Section(
 @Composable
 private fun KeyRingRow(ring: KeyRing, verified: Boolean, busy: Boolean, onNfcCheck: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color.White).padding(10.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(WeColors.Surface).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(

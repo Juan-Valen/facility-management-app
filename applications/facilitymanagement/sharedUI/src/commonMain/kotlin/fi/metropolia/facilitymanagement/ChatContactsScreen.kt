@@ -36,7 +36,7 @@ internal fun ChatContactsScreen(
     onBack: () -> Unit,
 ) {
     val grouped = remember(contacts) { contacts.groupBy { it.role } }
-    LazyColumn(Modifier.fillMaxSize().background(Color.White)) {
+    LazyColumn(Modifier.fillMaxSize().background(WeColors.Surface)) {
         item(key = "top", contentType = "top") {
             Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {

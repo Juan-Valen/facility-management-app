@@ -29,8 +29,22 @@ object ApiConfig {
 
     private val localDevHosts = setOf("localhost", "127.0.0.1", "10.0.2.2", "::1", "[::1]")
 
-    fun isLocalDevServer(scheme: String, host: String): Boolean =
-        allowLocalHttp && scheme.equals("http", ignoreCase = true) && host.lowercase() in localDevHosts
+    /**
+     * Debug builds: plain HTTP is allowed to this computer (emulator/simulator) and to a dev server on the
+     * same Wi-Fi (private IPv4 such as 192.168.x.x, or a `name.local` host), so the app can be shown on a
+     * real phone. Never in release builds, and tokens are never sent over HTTP.
+     */
+    fun isLocalDevServer(scheme: String, host: String): Boolean {
+        if (!allowLocalHttp || !scheme.equals("http", ignoreCase = true)) return false
+        val h = host.lowercase()
+        return h in localDevHosts || h.endsWith(".local") || isPrivateIpv4(h)
+    }
+
+    internal fun isPrivateIpv4(host: String): Boolean {
+        val parts = host.split('.').map { it.toIntOrNull() ?: return false }
+        if (parts.size != 4 || parts.any { it !in 0..255 }) return false
+        return parts[0] == 10 || (parts[0] == 192 && parts[1] == 168) || (parts[0] == 172 && parts[1] in 16..31)
+    }
 
     /**
      * Local dev server only: who the dev server should treat as signed in (it has no token over HTTP).

@@ -244,7 +244,7 @@ private fun DayCell(
     Column(
         modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(if (isSelected) WeColors.Navy else Color.White)
+            .background(if (isSelected) WeColors.Accent else WeColors.Surface)
             .border(if (isToday && !isSelected) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(12.dp))
             .selectable(selected = isSelected, role = Role.Tab, onClick = onClick)
             .clearAndSetSemantics {
@@ -327,7 +327,7 @@ private fun MonthDay(cell: MonthCell, isSelected: Boolean, isToday: Boolean, has
     Column(
         Modifier.fillMaxSize()
             .clip(CircleShape)
-            .background(if (isSelected) WeColors.Navy else Color.Transparent)
+            .background(if (isSelected) WeColors.Accent else Color.Transparent)
             .then(if (isToday && !isSelected) Modifier.border(1.5.dp, WeColors.Teal, CircleShape) else Modifier)
             .selectable(selected = isSelected, role = Role.Tab, onClick = onClick)
             .clearAndSetSemantics {

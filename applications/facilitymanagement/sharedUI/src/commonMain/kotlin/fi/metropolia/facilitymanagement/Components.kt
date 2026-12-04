@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -65,8 +66,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-internal fun WeCleanHeader(showCart: Boolean, cartCount: Int, onRefresh: () -> Unit, onCart: () -> Unit, onSignOut: (() -> Unit)? = null) {
-    Surface(color = Color.White, shadowElevation = 1.dp) {
+internal fun WeCleanHeader(showCart: Boolean, cartCount: Int, onRefresh: () -> Unit, onCart: () -> Unit, onSettings: () -> Unit) {
+    Surface(color = WeColors.Surface, shadowElevation = 1.dp) {
         Row(
             // Edge-to-edge: keep the header below the status bar (clock, battery).
             Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).height(62.dp).padding(start = 16.dp, end = 12.dp),
@@ -91,13 +92,9 @@ internal fun WeCleanHeader(showCart: Boolean, cartCount: Int, onRefresh: () -> U
                     }
                 }
             }
-            Spacer(Modifier.width(4.dp))
-            if (onSignOut != null) androidx.compose.material3.TextButton(onClick = onSignOut) { Text("Sign out") }
-            else Text(
-                "WC", color = WeColors.Navy, fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                modifier = Modifier.clip(CircleShape).background(WeColors.AvatarBg)
-                    .padding(horizontal = 11.dp, vertical = 9.dp)
-            )
+            IconButton(onClick = onSettings) {
+                Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = WeColors.Ink)
+            }
         }
     }
 }
@@ -119,7 +116,7 @@ internal fun <T> SearchBar(
     var menuOpen by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     Surface(
-        color = Color.White,
+        color = WeColors.Surface,
         shape = RoundedCornerShape(14.dp),
         shadowElevation = 1.dp,
         modifier = Modifier.fillMaxWidth()
@@ -194,7 +191,7 @@ internal fun StatusChip(text: String, bg: Color, fg: Color, icon: ImageVector? =
 @Composable
 internal fun WeCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
-    val colors = CardDefaults.cardColors(containerColor = Color.White)
+    val colors = CardDefaults.cardColors(containerColor = WeColors.Surface)
     val elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     if (onClick != null) {
         Card(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, colors = colors, elevation = elevation) { content() }
@@ -265,7 +262,7 @@ internal fun ScanCard(
                 onClick = onScan,
                 enabled = enabled,
                 shape = RoundedCornerShape(13.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = WeColors.Navy),
+                colors = ButtonDefaults.buttonColors(containerColor = WeColors.Accent, contentColor = WeColors.OnAccent),
                 contentPadding = PaddingValues(horizontal = 22.dp, vertical = 13.dp)
             ) {
                 Icon(icon, contentDescription = null, modifier = Modifier.size(19.dp))

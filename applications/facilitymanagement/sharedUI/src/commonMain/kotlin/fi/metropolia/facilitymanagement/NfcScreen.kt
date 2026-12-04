@@ -120,7 +120,7 @@ private fun StatusCard(state: NfcUiState, onScan: () -> Unit, vm: NfcViewModel, 
         is NfcStatus.UnknownTag -> UnknownTagCard(status, state, vm)
         is NfcStatus.Problem -> MessageCard(Icons.Filled.ErrorOutline, status.message, null) {
             if (status.kind == NfcProblem.NfcOff && openSettings != null) {
-                Button(onClick = openSettings, colors = ButtonDefaults.buttonColors(containerColor = WeColors.Navy), modifier = Modifier.heightIn(min = 48.dp)) {
+                Button(onClick = openSettings, colors = ButtonDefaults.buttonColors(containerColor = WeColors.Accent, contentColor = WeColors.OnAccent), modifier = Modifier.heightIn(min = 48.dp)) {
                     Text("Open NFC settings")
                 }
             }
@@ -180,7 +180,7 @@ private fun FoundCard(found: NfcStatus.Found, busy: Boolean, vm: NfcViewModel) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button(
                     onClick = if (isOut) vm::returnKey else vm::checkOut, enabled = !busy,
-                    colors = ButtonDefaults.buttonColors(containerColor = WeColors.Navy), modifier = Modifier.heightIn(min = 48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = WeColors.Accent, contentColor = WeColors.OnAccent), modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     if (busy) CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                     else Text(if (isOut) "Return" else "Check out")
@@ -198,7 +198,7 @@ private fun UnknownTagCard(status: NfcStatus.UnknownTag, state: NfcUiState, vm: 
         MessageCard(Icons.Filled.ErrorOutline, "Unknown tag", status.uid) {
             OutlinedButton(onClick = vm::reset, modifier = Modifier.heightIn(min = 48.dp)) { Text("Scan again") }
             if (state.canRegister && state.keys.isEmpty()) {
-                Button(onClick = vm::startRegisterForUnknownTag, colors = ButtonDefaults.buttonColors(containerColor = WeColors.Navy),
+                Button(onClick = vm::startRegisterForUnknownTag, colors = ButtonDefaults.buttonColors(containerColor = WeColors.Accent, contentColor = WeColors.OnAccent),
                     modifier = Modifier.heightIn(min = 48.dp)) { Text("Register it") }
             }
         }
@@ -242,7 +242,7 @@ private fun ManualEntry(state: NfcUiState, vm: NfcViewModel) {
                 )
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = vm::lookUpManual, enabled = state.manualUidValid, shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = WeColors.Navy), modifier = Modifier.heightIn(min = 48.dp)) {
+                    colors = ButtonDefaults.buttonColors(containerColor = WeColors.Accent, contentColor = WeColors.OnAccent), modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(if (state.mode == NfcMode.Register && state.registerKey != null) "Register" else "Look up")
                 }
             }

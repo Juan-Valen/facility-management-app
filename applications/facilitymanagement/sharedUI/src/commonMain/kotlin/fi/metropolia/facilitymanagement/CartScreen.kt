@@ -150,7 +150,7 @@ private fun CartRow(item: CartItem, onIncrement: () -> Unit, onDecrement: () -> 
 
 @Composable
 private fun OrderRow(order: OrderSummary) {
-    Surface(color = Color.White, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+    Surface(color = WeColors.Surface, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Receipt, contentDescription = null, tint = WeColors.Navy)
             Spacer(Modifier.width(12.dp))
@@ -165,7 +165,7 @@ private fun OrderRow(order: OrderSummary) {
 
 @Composable
 private fun CheckoutBar(totalQuantity: Int, lines: Int, busy: Boolean, onCheckout: () -> Unit) {
-    Surface(color = Color.White, shadowElevation = 8.dp) {
+    Surface(color = WeColors.Surface, shadowElevation = 8.dp) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Row {
                 Text("Products", color = WeColors.Muted, modifier = Modifier.weight(1f))
@@ -184,7 +184,7 @@ private fun CheckoutBar(totalQuantity: Int, lines: Int, busy: Boolean, onCheckou
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth().height(50.dp),
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = WeColors.Navy)
+                colors = ButtonDefaults.buttonColors(containerColor = WeColors.Accent, contentColor = WeColors.OnAccent)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     if (busy) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))

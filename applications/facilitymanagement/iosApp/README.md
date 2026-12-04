@@ -19,3 +19,14 @@ The `weclean` URL scheme is registered in `Info.plist` (`CFBundleURLTypes`) and 
 (`.onOpenURL` → `MainViewControllerKt.handleDeepLink`). Android handles the same link (`adb shell am start -d "weclean://nfc?tag=04A23B1C5D6E80"`).
 
 **With a paid account:** add the entitlement from `NFC.entitlements.example`; the real scan then works with no code changes.
+
+## Showing the app on a real iPhone (debug build, free team)
+
+1. Start the server on the Mac (`server/README.md`); it listens on all interfaces, port 8080.
+2. Find the Mac's Wi-Fi address: `ipconfig getifaddr en0` (e.g. `192.168.1.20`). iPhone and Mac on the same Wi-Fi.
+3. In the app: ⚙︎ Settings → *Developer options* → *Server address* `192.168.1.20:8080` → *Save*, then close and reopen the app.
+   Allow "Local Network" when iOS asks. (If an IP address doesn't work, try `http://<mac-name>.local:8080`.)
+4. No server at hand? Turn on *Demo data* instead (same place): everything runs on built-in demo data,
+   including NFC look-ups (demo tag `04A23B1C5D6E80`) and "register tag".
+
+Developer options exist only in debug builds; release builds always use the HTTPS server and ignore these settings.

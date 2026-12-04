@@ -180,7 +180,7 @@ private fun ChatListScreen(
         }
         FloatingActionButton(
             onClick = onNewChat,
-            containerColor = WeColors.Navy,
+            containerColor = WeColors.Accent,
             contentColor = Color.White,
             modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
         ) {
@@ -214,7 +214,7 @@ private fun FilterChips(selected: ChatFilter, onSelect: (ChatFilter) -> Unit) {
 private fun ConversationRow(conv: Conversation, myId: String, now: Long, onClick: () -> Unit) {
     val last = conv.lastMessage
     Column(
-        Modifier.fillMaxWidth().background(Color.White)
+        Modifier.fillMaxWidth().background(WeColors.Surface)
             .clickable(onClickLabel = "Open chat with ${conv.participant.name}", role = Role.Button, onClick = onClick)
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {

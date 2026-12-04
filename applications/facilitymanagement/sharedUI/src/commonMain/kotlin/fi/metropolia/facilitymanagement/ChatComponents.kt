@@ -111,7 +111,7 @@ internal fun StatusTick(status: MessageStatus, modifier: Modifier = Modifier) {
 @Composable
 internal fun ContactRow(user: ChatUser, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().background(Color.White)
+        Modifier.fillMaxWidth().background(WeColors.Surface)
             .clickable(onClickLabel = "Chat with ${user.name}", role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically

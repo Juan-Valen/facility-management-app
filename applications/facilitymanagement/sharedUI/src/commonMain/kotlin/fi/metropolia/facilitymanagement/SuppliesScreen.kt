@@ -184,7 +184,7 @@ private fun CartBar(count: Int, lines: Int, onClick: () -> Unit, modifier: Modif
         onClick = onClick,
         modifier = modifier.fillMaxWidth().height(56.dp),
         shape = RoundedCornerShape(14.dp),
-        color = WeColors.Navy,
+        color = WeColors.Accent,
         shadowElevation = 6.dp,
     ) {
         Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {

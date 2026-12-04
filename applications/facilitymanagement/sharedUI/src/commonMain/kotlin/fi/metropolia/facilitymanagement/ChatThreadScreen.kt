@@ -342,7 +342,7 @@ private fun rememberUnseenCount(messages: List<ChatMessage>, myId: String, atBot
 @Composable
 private fun ThreadTopBar(conversation: Conversation, onBack: () -> Unit) {
     val p = conversation.participant
-    Surface(color = WeColors.Navy, shadowElevation = 2.dp) {
+    Surface(color = WeColors.Accent, shadowElevation = 2.dp) {
         Row(Modifier.fillMaxWidth().height(60.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to chats", tint = Color.White)
@@ -365,7 +365,7 @@ private fun EmptyThreadHint(name: String) {
     Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
         Text(
             "Say hi to ${name.substringBefore(" ")} 👋", color = WeColors.ChatMeta, fontSize = 14.sp,
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.8f))
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(WeColors.Surface.copy(alpha = 0.85f))
                 .padding(horizontal = 12.dp, vertical = 6.dp)
         )
     }
@@ -376,7 +376,7 @@ private fun CenterChip(label: String) {
     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
         Text(
             label, color = WeColors.ChatMeta, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.9f))
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(WeColors.Surface.copy(alpha = 0.9f))
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         )
     }
@@ -385,7 +385,7 @@ private fun CenterChip(label: String) {
 @Composable
 private fun UnreadDivider(count: Int) {
     Box(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp).background(Color.White.copy(alpha = 0.6f)).padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().padding(vertical = 8.dp).background(WeColors.Surface.copy(alpha = 0.6f)).padding(vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -511,7 +511,7 @@ private fun JumpToBottom(unseen: Int, modifier: Modifier, onClick: () -> Unit) {
         modifier = modifier,
         badge = { if (unseen > 0) Badge(containerColor = WeColors.ChatUnread) { Text(if (unseen > 99) "99+" else "$unseen") } },
     ) {
-        SmallFloatingActionButton(onClick = onClick, containerColor = Color.White, contentColor = WeColors.Navy, shape = CircleShape) {
+        SmallFloatingActionButton(onClick = onClick, containerColor = WeColors.Surface, contentColor = WeColors.Navy, shape = CircleShape) {
             Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Scroll to newest message")
         }
     }
@@ -527,7 +527,7 @@ private fun QuickReplies(replies: List<String>, onPick: (String) -> Unit) {
         items(replies, key = { it }) { text ->
             Text(
                 text, color = WeColors.Navy, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White)
+                modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(WeColors.Surface)
                     .border(1.dp, WeColors.Border, RoundedCornerShape(16.dp))
                     .clickable(onClickLabel = "Send \"$text\"", role = Role.Button) { onPick(text) }
                     .padding(horizontal = 12.dp, vertical = 7.dp)
@@ -538,7 +538,7 @@ private fun QuickReplies(replies: List<String>, onPick: (String) -> Unit) {
 
 @Composable
 private fun ReplyPreview(author: String, text: String, onCancel: () -> Unit) {
-    Surface(color = Color.White, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 6.dp)) {
+    Surface(color = WeColors.Surface, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 6.dp)) {
         Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(4.dp).fillMaxHeight().background(WeColors.Teal))
             Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 6.dp)) {
@@ -564,7 +564,7 @@ private fun InputBar(
         Modifier.fillMaxWidth().imePadding().padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
-        Surface(color = Color.White, shape = RoundedCornerShape(24.dp), shadowElevation = 1.dp, modifier = Modifier.weight(1f)) {
+        Surface(color = WeColors.Surface, shape = RoundedCornerShape(24.dp), shadowElevation = 1.dp, modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Box(
                     Modifier.weight(1f).heightIn(min = 48.dp).padding(start = 16.dp, top = 12.dp, bottom = 12.dp),
@@ -603,7 +603,7 @@ private fun InputBar(
         IconButton(
             onClick = onSend,
             enabled = canSend,
-            modifier = Modifier.size(48.dp).clip(CircleShape).background(if (canSend) WeColors.Navy else WeColors.Muted),
+            modifier = Modifier.size(48.dp).clip(CircleShape).background(if (canSend) WeColors.Accent else WeColors.Muted),
         ) {
             Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = Color.White)
         }
@@ -661,7 +661,7 @@ private fun PhotoPlaceholder(modifier: Modifier, content: @Composable () -> Unit
 @Composable
 private fun PendingPhoto(jpeg: ByteArray, onRemove: () -> Unit) {
     val bitmap = rememberDecodedImage(jpeg)
-    Surface(color = Color.White, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 6.dp)) {
+    Surface(color = WeColors.Surface, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 6.dp)) {
         Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.06f))) {
                 if (bitmap != null) Image(bitmap, contentDescription = "Photo to send", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
