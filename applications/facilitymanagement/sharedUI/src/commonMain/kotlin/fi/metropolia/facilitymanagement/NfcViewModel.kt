@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import fi.metropolia.facilitymanagement.data.KeyItem
 import fi.metropolia.facilitymanagement.data.NfcTag
+import fi.metropolia.facilitymanagement.data.Permissions
 import fi.metropolia.facilitymanagement.data.repository.SERVER_DOWN
 import fi.metropolia.facilitymanagement.data.repository.ServerError
 import fi.metropolia.facilitymanagement.data.repository.WeCleanRepository
@@ -46,8 +47,8 @@ data class NfcUiState(
     val manualUid: String = "",
     /** A check out / return / verify / register call is running. */
     val busy: Boolean = false,
-    /** Only managers register tags (part 5 sets this from the role). */
-    val canRegister: Boolean = true,
+    /** Only managers register tags (from the role's permissions). */
+    val canRegister: Boolean = false,
 ) {
     val registerKey: KeyItem? get() = keys.firstOrNull { it.id == registerKeyId }
     val visibleKeys: List<KeyItem>
@@ -66,11 +67,16 @@ data class NfcUiState(
 class NfcViewModel(
     private val repository: WeCleanRepository = AppGraph.repository,
     private val messages: MessageBus = AppGraph.messages,
+    permissions: StateFlow<Permissions> = AppGraph.user.permissions,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(NfcUiState())
+    private val _uiState = MutableStateFlow(NfcUiState(canRegister = permissions.value.registerTags))
     val uiState: StateFlow<NfcUiState> = _uiState.asStateFlow()
     private var lookup: Job? = null
+
+    init {
+        viewModelScope.launch { permissions.collect { setCanRegister(it.registerTags) } }
+    }
 
     fun setCanRegister(allowed: Boolean) = _uiState.update {
         it.copy(canRegister = allowed, mode = if (allowed) it.mode else NfcMode.Scan)

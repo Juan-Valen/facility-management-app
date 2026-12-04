@@ -8,7 +8,13 @@ import fi.metropolia.facilitymanagement.data.CartItem
 import fi.metropolia.facilitymanagement.data.Dates
 import fi.metropolia.facilitymanagement.data.KeyItem
 import fi.metropolia.facilitymanagement.data.MockData
+import fi.metropolia.facilitymanagement.data.Me
 import fi.metropolia.facilitymanagement.data.OrderSummary
+import fi.metropolia.facilitymanagement.data.Permissions
+import fi.metropolia.facilitymanagement.data.Role
+import fi.metropolia.facilitymanagement.data.ShiftType
+import fi.metropolia.facilitymanagement.data.UserSummary
+import fi.metropolia.facilitymanagement.data.remote.NewShiftRequest
 import fi.metropolia.facilitymanagement.data.Product
 import fi.metropolia.facilitymanagement.data.Shift
 import fi.metropolia.facilitymanagement.data.StockStatus
@@ -32,8 +38,17 @@ import kotlin.coroutines.cancellation.CancellationException
 
 /** Single data entry point for the UI. Swap implementations via [ServiceLocator]. */
 interface WeCleanRepository {
+    // Signed-in user & roles
+    /** The signed-in user with role and permissions (`GET me`). */
+    suspend fun getMe(): Result<Me>
+    /** Managers: everyone, for shift planning. */
+    suspend fun getUsers(): Result<List<UserSummary>>
+
     // Shifts
     suspend fun getShifts(from: String, to: String): Result<List<Shift>>
+    /** Managers plan shifts. */
+    suspend fun createShift(request: NewShiftRequest): Result<Shift>
+    suspend fun deleteShift(id: String): Result<Unit>
 
     // Products
     suspend fun searchProducts(query: String = "", status: StockStatus? = null): Result<List<Product>>
@@ -50,6 +65,11 @@ interface WeCleanRepository {
     suspend fun clearCart(): Result<Cart>
     suspend fun checkout(): Result<OrderSummary>
     suspend fun getOrders(): Result<List<OrderSummary>>
+    /** Managers: cleaners' orders waiting for approval. */
+    suspend fun getPendingOrders(): Result<List<OrderSummary>>
+    suspend fun approveOrder(id: String): Result<OrderSummary>
+    /** Rejecting gives the stock back. */
+    suspend fun rejectOrder(id: String): Result<OrderSummary>
 
     // Areas
     suspend fun getAreas(): Result<List<Area>>
@@ -79,7 +99,14 @@ fun Product.matches(query: String, status: StockStatus?): Boolean {
 
 /** Talks to the real backend through [WeCleanApi]. */
 class RemoteRepository(private val api: WeCleanApi = WeCleanApi()) : WeCleanRepository {
+    override suspend fun getMe() = call { api.getMe() }
+    override suspend fun getUsers() = call { api.getUsers() }
     override suspend fun getShifts(from: String, to: String) = call { api.getShifts(from, to) }
+    override suspend fun createShift(request: NewShiftRequest) = call { api.createShift(request) }
+    override suspend fun deleteShift(id: String) = call { api.deleteShift(id) }
+    override suspend fun getPendingOrders() = call { api.getPendingOrders() }
+    override suspend fun approveOrder(id: String) = call { api.approveOrder(id) }
+    override suspend fun rejectOrder(id: String) = call { api.rejectOrder(id) }
 
     override suspend fun searchProducts(query: String, status: StockStatus?) = call { api.getProducts(query, status) }
     override suspend fun findProductByBarcode(barcode: String): Result<Product?> = try {
@@ -139,12 +166,20 @@ class RemoteRepository(private val api: WeCleanApi = WeCleanApi()) : WeCleanRepo
  * server rules in API_CONTRACT.md (stock limits, checkout reduces stock, …).
  * [latencyMs] simulates network delay.
  */
-class MockRepository(private val latencyMs: Long = 0) : WeCleanRepository {
+class MockRepository(
+    private val latencyMs: Long = 0,
+    /** Demo data signs you in as a manager so every screen can be shown; tests can pick a cleaner. */
+    var role: Role = Role.Manager,
+) : WeCleanRepository {
     private val catalog = MockData.products.toMutableList()
     private val stock = MockData.products.associate { it.id to it.stock }.toMutableMap()
     private var productCounter = 9000
     private val cart = linkedMapOf<String, Int>()
     private val orders = mutableListOf<OrderSummary>()
+    private val orderLines = mutableMapOf<String, Map<String, Int>>()
+    private val extraShifts = mutableListOf<Shift>()
+    private val deletedShifts = mutableSetOf<String>()
+    private var shiftCounter = 0
     private val keys = MockData.keys.associateBy { it.id }.toMutableMap()
     private var orderCounter = 1000
     private var auditCounter = 0
@@ -175,7 +210,50 @@ class MockRepository(private val latencyMs: Long = 0) : WeCleanRepository {
             result += MockData.shiftsForWeek(monday).map { it.copy(id = "${it.id}-${it.date}") }
             monday = Dates.addDays(monday, 7)
         }
-        return ok(result.filter { it.date in from..to })
+        result += extraShifts
+        return ok(result.filter { it.date in from..to && it.id !in deletedShifts }.distinctBy { it.id })
+    }
+
+    override suspend fun getMe(): Result<Me> {
+        val user = Session.user
+        return ok(Me(user?.id ?: "demo", user?.name?.takeIf { it.isNotBlank() } ?: "Demo user", role = role.name, permissions = Permissions.forRole(role)))
+    }
+
+    override suspend fun getUsers() = ok(MockData.people)
+
+    override suspend fun createShift(request: NewShiftRequest): Result<Shift> {
+        if (role == Role.Worker) return fail("403 Your role can't do this")
+        if (request.title.isBlank() || request.endTime <= request.startTime) return fail("400 Check the title and times")
+        val type = ShiftType.entries.firstOrNull { it.name == request.type } ?: return fail("400 Unknown type")
+        val employee = MockData.people.firstOrNull { it.id == request.employeeId } ?: return fail("400 Unknown employee")
+        val location = MockData.areas.firstOrNull { it.id == request.areaId }?.name.orEmpty()
+        val shift = Shift("new-${++shiftCounter}", request.date, request.title.trim(), employee.name, type,
+            "${request.startTime} – ${request.endTime}", location, request.notes)
+        extraShifts += shift
+        return ok(shift)
+    }
+
+    override suspend fun deleteShift(id: String): Result<Unit> {
+        if (role == Role.Worker) return fail("403 Your role can't do this")
+        deletedShifts += id
+        extraShifts.removeAll { it.id == id }
+        return ok(Unit)
+    }
+
+    override suspend fun getPendingOrders() = ok(orders.filter { it.isPending })
+
+    override suspend fun approveOrder(id: String) = decide(id, approve = true)
+    override suspend fun rejectOrder(id: String) = decide(id, approve = false)
+
+    private suspend fun decide(id: String, approve: Boolean): Result<OrderSummary> {
+        if (role == Role.Worker) return fail("403 Your role can't do this")
+        val i = orders.indexOfFirst { it.id == id }
+        if (i < 0) return fail("404 Unknown order")
+        if (!orders[i].isPending) return fail("409 This order is already ${orders[i].status}")
+        if (!approve) orderLines[id].orEmpty().forEach { (p, q) -> stock[p] = (stock[p] ?: 0) + q }
+        val decided = orders[i].copy(status = if (approve) "APPROVED" else "REJECTED")
+        orders[i] = decided
+        return ok(decided)
     }
 
     // Products
@@ -226,8 +304,10 @@ class MockRepository(private val latencyMs: Long = 0) : WeCleanRepository {
         if (cart.isEmpty()) return fail("400 Cart is empty")
         if (cart.any { (id, qty) -> qty > (stock[id] ?: 0) }) return fail("409 Not enough stock")
         cart.forEach { (id, qty) -> stock[id] = (stock[id] ?: 0) - qty }
-        val order = OrderSummary("ORD-${++orderCounter}", "PLACED", now(), cart.values.sum())
+        val status = if (Permissions.forRole(role).ordersNeedApproval) "PENDING" else "APPROVED"
+        val order = OrderSummary("ORD-${++orderCounter}", status, now(), cart.values.sum(), Session.user?.name ?: "You")
         orders.add(0, order)
+        orderLines[order.id] = cart.toMap()
         cart.clear()
         return ok(order)
     }

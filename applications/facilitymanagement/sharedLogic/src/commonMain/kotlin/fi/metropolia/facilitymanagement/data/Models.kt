@@ -96,7 +96,55 @@ data class OrderSummary(
     val status: String,
     val createdAt: String,
     val totalQuantity: Int,
-)
+    /** Who ordered it (manager approval list). */
+    val userName: String = "",
+) {
+    val isPending: Boolean get() = status == "PENDING"
+}
+
+/** Roles from the server: Manager and Supervisor manage, Worker is a cleaner. */
+enum class Role { Manager, Supervisor, Worker;
+    companion object {
+        fun parse(value: String?): Role = entries.firstOrNull { it.name.equals(value?.trim(), ignoreCase = true) } ?: Worker
+    }
+}
+
+/**
+ * What the signed-in user may do; the server sends it with `GET me` (and checks every call itself).
+ * The default is the least: a cleaner, so nothing extra shows before the role is known.
+ */
+@Serializable
+data class Permissions(
+    val planShifts: Boolean = false,
+    val approveOrders: Boolean = false,
+    val seeDashboard: Boolean = false,
+    val registerTags: Boolean = false,
+    val addProducts: Boolean = false,
+    val ordersNeedApproval: Boolean = true,
+) {
+    companion object {
+        val Cleaner = Permissions()
+        val Manager = Permissions(planShifts = true, approveOrders = true, seeDashboard = true, registerTags = true,
+            addProducts = true, ordersNeedApproval = false)
+        fun forRole(role: Role) = if (role == Role.Worker) Cleaner else Manager
+    }
+}
+
+/** `GET me`: the signed-in user as the server knows them. */
+@Serializable
+data class Me(
+    val id: String,
+    val name: String,
+    val email: String = "",
+    val role: String = "Worker",
+    val permissions: Permissions = Permissions.forRole(Role.parse(role)),
+) {
+    val roleValue: Role get() = Role.parse(role)
+}
+
+/** A user in the manager's lists (shift planning, roles). */
+@Serializable
+data class UserSummary(val id: String, val name: String, val email: String = "", val role: String = "Worker")
 
 /** Calendar cell for the Shifts week strip (UI only, not from the API). */
 data class WeekDay(val label: String, val date: String, val dayOfMonth: Int)

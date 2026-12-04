@@ -308,6 +308,16 @@ The link `weclean://nfc?tag=<UID>` opens the same flow (iOS Shortcuts NFC automa
 - `POST /keys/{id}/checkout` checks the set out to the signed-in user (the `employeeId` body is ignored);
   409 if it is already out. `return` is idempotent.
 
+### Roles (part 5)
+
+- `GET /me` → `{id, name, email, role, permissions: {planShifts, approveOrders, seeDashboard, registerTags, addProducts, ordersNeedApproval}}`.
+  The app hides what the role can't do; the server checks the role on every call anyway (403 `"your role can't do this"`).
+- Manager / Supervisor only: `POST /shifts`, `DELETE /shifts/{id}`, `PUT /keys/{id}/tag`, `POST /products`,
+  `GET /users`, `PUT /users/{id}/role {role}` (not your own), `GET /orders/pending`, `POST /orders/{id}/approve`,
+  `POST /orders/{id}/reject` (409 if already decided; reject returns the stock).
+- Order `status` is `PENDING` (a cleaner's order), `APPROVED` or `REJECTED`; orders carry `userName`.
+- Users whose `role` is not one of the three get 403 on every `/api` route.
+
 ### Chat (#21–#29)
 
 In-app chat between roles (Manager, Supervisor, Worker), one-to-one, WhatsApp-style.

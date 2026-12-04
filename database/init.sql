@@ -531,6 +531,19 @@ JOIN users u ON u.email = v.email
 WHERE extract(isodow FROM d) < 6 AND NOT EXISTS (SELECT 1 FROM shifts)
   AND EXISTS (SELECT 1 FROM areas a WHERE a.area_id = v.area_id);
 
+/* -- Part 5: roles -- */
+-- users.role already exists (part 0). Orders by cleaners wait for a manager: who decided and when.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS decided_by INT NULL REFERENCES users(user_id);
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS decided_at TIMESTAMPTZ NULL;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'orders_status_check') THEN
+        UPDATE orders SET status = 'APPROVED' WHERE status = 'PLACED';
+        ALTER TABLE orders ADD CONSTRAINT orders_status_check CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED'));
+    END IF;
+END $$;
+ALTER TABLE orders ALTER COLUMN status SET DEFAULT 'PENDING';
+CREATE INDEX IF NOT EXISTS orders_pending ON orders (created_at) WHERE status = 'PENDING';
+
 /* <<< END OF WECLEAN APP ADDITIONS (new parts are added above this line) */
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO appuser;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO appuser;

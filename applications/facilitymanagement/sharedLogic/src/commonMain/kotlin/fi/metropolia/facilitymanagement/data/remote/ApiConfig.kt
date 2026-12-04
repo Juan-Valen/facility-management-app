@@ -66,6 +66,10 @@ object Endpoints {
     const val LOGIN = "auth/login"                                        // POST
     const val HEALTH = "health"                                           // GET, no auth
 
+    // Signed-in user & roles
+    const val ME = "me"                                                   // GET
+    const val USERS = "users"                                             // GET (managers)
+
     // Shifts
     const val SHIFTS = "shifts"                                           // GET ?from=&to=
     fun shift(id: String) = "shifts/${id.path()}"                         // GET
@@ -83,6 +87,9 @@ object Endpoints {
 
     // Orders
     const val ORDERS = "orders"                                           // GET
+    const val ORDERS_PENDING = "orders/pending"                           // GET (managers)
+    fun orderApprove(id: String) = "orders/${id.path()}/approve"          // POST (managers)
+    fun orderReject(id: String) = "orders/${id.path()}/reject"            // POST (managers)
 
     // Areas
     const val AREAS = "areas"                                             // GET

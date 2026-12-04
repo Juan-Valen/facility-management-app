@@ -7,7 +7,9 @@ import fi.metropolia.facilitymanagement.data.ChatMessage
 import fi.metropolia.facilitymanagement.data.ChatUser
 import fi.metropolia.facilitymanagement.data.Conversation
 import fi.metropolia.facilitymanagement.data.KeyItem
+import fi.metropolia.facilitymanagement.data.Me
 import fi.metropolia.facilitymanagement.data.OrderSummary
+import fi.metropolia.facilitymanagement.data.UserSummary
 import fi.metropolia.facilitymanagement.data.Product
 import fi.metropolia.facilitymanagement.data.Shift
 import fi.metropolia.facilitymanagement.data.StockStatus
@@ -117,7 +119,16 @@ class WeCleanApi(private val client: HttpClient = createHttpClient()) {
             Session.user = it.user
         }
 
+    // Signed-in user & roles
+    suspend fun getMe(): Me = client.get(Endpoints.ME).body()
+    suspend fun getUsers(): List<UserSummary> = client.get(Endpoints.USERS).body()
+
     // Shifts
+    suspend fun createShift(request: NewShiftRequest): Shift = client.post(Endpoints.SHIFTS) { setBody(request) }.body()
+    suspend fun deleteShift(id: String) {
+        client.delete(Endpoints.shift(id))
+    }
+
     suspend fun getShifts(from: String, to: String): List<Shift> =
         client.get(Endpoints.SHIFTS) {
             parameter("from", from)
@@ -167,6 +178,9 @@ class WeCleanApi(private val client: HttpClient = createHttpClient()) {
 
     // Orders
     suspend fun getOrders(): List<OrderSummary> = client.get(Endpoints.ORDERS).body()
+    suspend fun getPendingOrders(): List<OrderSummary> = client.get(Endpoints.ORDERS_PENDING).body()
+    suspend fun approveOrder(id: String): OrderSummary = client.post(Endpoints.orderApprove(id)).body()
+    suspend fun rejectOrder(id: String): OrderSummary = client.post(Endpoints.orderReject(id)).body()
 
     // Areas
     suspend fun getAreas(): List<Area> = client.get(Endpoints.AREAS).body()

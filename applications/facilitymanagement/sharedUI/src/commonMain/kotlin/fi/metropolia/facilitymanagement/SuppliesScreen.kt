@@ -134,7 +134,7 @@ internal fun SuppliesScreen(vm: SuppliesViewModel, onOpenCart: () -> Unit) {
             saving = state.savingProduct,
             onScanAgain = { vm.dismissNotFound(); scan() },
             onSearch = vm::searchInsteadOfScan,
-            onCreate = vm::createScannedProduct,
+            onCreate = if (state.canAddProducts) vm::createScannedProduct else null,
             onDismiss = vm::dismissNotFound,
         )
     }
@@ -209,7 +209,8 @@ private fun NotFoundDialog(
     saving: Boolean,
     onScanAgain: () -> Unit,
     onSearch: () -> Unit,
-    onCreate: (name: String, description: String, stock: Int) -> Unit,
+    /** null: this role can't add products (a manager has to). */
+    onCreate: ((name: String, description: String, stock: Int) -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     var adding by rememberSaveable(barcode) { mutableStateOf(false) }
@@ -226,7 +227,10 @@ private fun NotFoundDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Barcode $barcode", color = WeColors.Muted, fontSize = 13.sp)
                 if (!adding) {
-                    Text("This barcode isn't in WeClean yet. Scan again, search by name, or add it as a new product.")
+                    Text(
+                        if (onCreate != null) "This barcode isn't in WeClean yet. Scan again, search by name, or add it as a new product."
+                        else "This barcode isn't in WeClean yet. Scan again or search by name; a manager can add new products."
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = onScanAgain) { Text("Scan again") }
                         TextButton(onClick = onSearch) { Text("Search by name") }
@@ -251,10 +255,10 @@ private fun NotFoundDialog(
         },
         confirmButton = {
             if (adding) {
-                TextButton(onClick = { onCreate(name, description, stock ?: 0) }, enabled = valid && !saving) {
+                TextButton(onClick = { onCreate?.invoke(name, description, stock ?: 0) }, enabled = valid && !saving) {
                     Text(if (saving) "Saving…" else "Save")
                 }
-            } else {
+            } else if (onCreate != null) {
                 TextButton(onClick = { adding = true }) { Text("Add product") }
             }
         },

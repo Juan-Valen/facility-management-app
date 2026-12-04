@@ -25,6 +25,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -79,6 +81,10 @@ fun App(onSignOut: (() -> Unit)? = null) {
     PlatformBackHandler(enabled = nav.showNfc) { mainVm.closeNfc(); keysVm.refresh() }
 
     // weclean://nfc?tag=<UID> (iOS Shortcuts automation, adb) → same flow as a scan.
+    // Role & permissions of the signed-in user (GET me); screens hide what the role can't do.
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { AppGraph.user.load(AppGraph.repository) }
+
     LaunchedEffect(Unit) {
         DeepLinks.nfcTags.collect { tag ->
             DeepLinks.consumed()
@@ -114,6 +120,7 @@ fun App(onSignOut: (() -> Unit)? = null) {
                     showCart = nav.selectedTab == MainTab.Supplies,
                     cartCount = cartCount,
                     onRefresh = {
+                        scope.launch { AppGraph.user.load(AppGraph.repository) }
                         when (nav.selectedTab) {
                             MainTab.Shifts -> shiftsVm.refresh()
                             MainTab.Supplies -> suppliesVm.refresh()

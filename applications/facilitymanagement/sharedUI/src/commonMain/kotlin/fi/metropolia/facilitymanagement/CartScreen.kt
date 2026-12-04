@@ -30,6 +30,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -85,6 +89,18 @@ internal fun CartScreen(vm: SuppliesViewModel, onBack: () -> Unit) {
                     onDecrement = { vm.decrement(item.product) },
                     onRemove = { vm.removeFromCart(item.product) },
                 )
+            }
+            if (state.canApprove && state.pendingOrders.isNotEmpty()) {
+                item(key = "approvals-title", contentType = "label") {
+                    Text(
+                        "Waiting for your approval (${state.pendingOrders.size})", color = WeColors.Ink, fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp, modifier = Modifier.padding(top = 14.dp).semantics { heading() }
+                    )
+                }
+                items(state.pendingOrders, key = { "pending-${it.id}" }, contentType = { "pending" }) { order ->
+                    ApprovalRow(order, busy = order.id in state.deciding,
+                        onApprove = { vm.approveOrder(order.id) }, onReject = { vm.rejectOrder(order.id) })
+                }
             }
             if (state.orders.isNotEmpty()) {
                 item(key = "orders-title", contentType = "label") {
@@ -158,7 +174,32 @@ private fun OrderRow(order: OrderSummary) {
                 Text(order.id, color = WeColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 Text("${order.totalQuantity} item(s)", color = WeColors.Muted, fontSize = 12.sp)
             }
-            StatusChip(order.status, WeColors.GreenBg, WeColors.GreenFg)
+            when (order.status) {
+                "PENDING" -> StatusChip("Waiting for approval", WeColors.BlueBg, WeColors.BlueFg)
+                "REJECTED" -> StatusChip("Rejected", WeColors.RedBg, WeColors.RedFg)
+                else -> StatusChip("Approved", WeColors.GreenBg, WeColors.GreenFg)
+            }
+        }
+    }
+}
+
+/** A cleaner's order the manager approves or rejects (rejecting returns the stock). */
+@Composable
+private fun ApprovalRow(order: OrderSummary, busy: Boolean, onApprove: () -> Unit, onReject: () -> Unit) {
+    WeCard {
+        Column(Modifier.padding(14.dp)) {
+            Text("${order.id} • ${order.userName}", color = WeColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text("${order.totalQuantity} item(s) • ${order.createdAt.take(10)}", color = WeColors.Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onApprove, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = WeColors.Accent, contentColor = WeColors.OnAccent),
+                ) { Text("Approve") }
+                OutlinedButton(onClick = onReject, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Reject", color = WeColors.RedFg)
+                }
+            }
         }
     }
 }

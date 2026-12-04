@@ -7,7 +7,10 @@ import fi.metropolia.facilitymanagement.data.ChatMessage
 import fi.metropolia.facilitymanagement.data.ChatUser
 import fi.metropolia.facilitymanagement.data.Conversation
 import fi.metropolia.facilitymanagement.data.KeyItem
+import fi.metropolia.facilitymanagement.data.Me
 import fi.metropolia.facilitymanagement.data.OrderSummary
+import fi.metropolia.facilitymanagement.data.UserSummary
+import fi.metropolia.facilitymanagement.data.remote.NewShiftRequest
 import fi.metropolia.facilitymanagement.data.Product
 import fi.metropolia.facilitymanagement.data.Shift
 import fi.metropolia.facilitymanagement.data.remote.AddToCartRequest
@@ -48,6 +51,27 @@ interface WeCleanService {
     suspend fun login(@Body request: LoginRequest): LoginResponse
 
     // Shifts
+    @GET(Endpoints.ME)
+    suspend fun getMe(): Me
+
+    @GET(Endpoints.USERS)
+    suspend fun getUsers(): List<UserSummary>
+
+    @POST(Endpoints.SHIFTS)
+    suspend fun createShift(@Body request: NewShiftRequest): Shift
+
+    @DELETE("shifts/{id}")
+    suspend fun deleteShift(@Path("id") id: String): Response<Unit>
+
+    @GET(Endpoints.ORDERS_PENDING)
+    suspend fun getPendingOrders(): List<OrderSummary>
+
+    @POST("orders/{id}/approve")
+    suspend fun approveOrder(@Path("id") id: String): OrderSummary
+
+    @POST("orders/{id}/reject")
+    suspend fun rejectOrder(@Path("id") id: String): OrderSummary
+
     @GET(Endpoints.SHIFTS)
     suspend fun getShifts(@Query("from") from: String, @Query("to") to: String): List<Shift>
 

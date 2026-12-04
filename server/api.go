@@ -16,24 +16,29 @@ import (
 func registerAPI(e *echo.Echo) {
 	e.GET("/api/health", healthHandler)
 
-	api := e.Group("/api", authMiddleware())
+	api := e.Group("/api", authMiddleware(), requireKnownRole())
+	manager := requireManager()
+
+	api.GET("/me", meHandler)
+	api.GET("/users", getUsersHandler, manager)
+	api.PUT("/users/:id/role", setUserRoleHandler, manager)
 
 	// Catalog: areas, products, key sets
 	api.GET("/areas", getAreasHandler)
 	api.GET("/areas/stats", getAreaStatsHandler)
 	api.GET("/products", getProductsHandler)
-	api.POST("/products", createProductHandler)
+	api.POST("/products", createProductHandler, manager)
 	api.GET("/products/barcode/:barcode", getProductByBarcodeHandler)
 	api.GET("/products/:id", getProductHandler)
 	api.GET("/keys", getKeysHandler)
 	api.GET("/keys/by-tag/:uid", getKeyByTagHandler)
-	api.PUT("/keys/:id/tag", registerKeyTagHandler)
+	api.PUT("/keys/:id/tag", registerKeyTagHandler, manager)
 
 	// Shifts
 	api.GET("/shifts", getShiftsHandler)
 	api.GET("/shifts/:id", getShiftHandler)
-	api.POST("/shifts", createShiftHandler)
-	api.DELETE("/shifts/:id", deleteShiftHandler)
+	api.POST("/shifts", createShiftHandler, manager)
+	api.DELETE("/shifts/:id", deleteShiftHandler, manager)
 
 	// Cart & orders
 	api.GET("/cart", getCartHandler)
@@ -43,6 +48,9 @@ func registerAPI(e *echo.Echo) {
 	api.DELETE("/cart/items/:productId", removeCartItemHandler)
 	api.POST("/cart/checkout", checkoutHandler)
 	api.GET("/orders", getOrdersHandler)
+	api.GET("/orders/pending", getPendingOrdersHandler, manager)
+	api.POST("/orders/:id/approve", approveOrderHandler, manager)
+	api.POST("/orders/:id/reject", rejectOrderHandler, manager)
 
 	// Audits, key rings, key checkouts
 	api.POST("/areas/:id/audits", logAuditHandler)

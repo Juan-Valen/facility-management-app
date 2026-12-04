@@ -2,6 +2,7 @@ package fi.metropolia.facilitymanagement.data.repository
 
 import fi.metropolia.facilitymanagement.data.StockStatus
 import fi.metropolia.facilitymanagement.data.remote.NewProductRequest
+import fi.metropolia.facilitymanagement.data.remote.NewShiftRequest
 
 /**
  * The app's data source when a server is used: every call goes to the WeClean server
@@ -19,7 +20,12 @@ class BackendRepository(private val server: WeCleanRepository) : WeCleanReposito
         return if (!server.isReachable()) Result.failure(IllegalStateException(SERVER_DOWN)) else this
     }
 
+    override suspend fun getMe() = server.getMe().explained()
+    override suspend fun getUsers() = server.getUsers().explained()
+
     override suspend fun getShifts(from: String, to: String) = server.getShifts(from, to).explained()
+    override suspend fun createShift(request: NewShiftRequest) = server.createShift(request).explained()
+    override suspend fun deleteShift(id: String) = server.deleteShift(id).explained()
 
     override suspend fun searchProducts(query: String, status: StockStatus?) = server.searchProducts(query, status).explained()
     override suspend fun findProductByBarcode(barcode: String) = server.findProductByBarcode(barcode).explained()
@@ -32,6 +38,9 @@ class BackendRepository(private val server: WeCleanRepository) : WeCleanReposito
     override suspend fun clearCart() = server.clearCart().explained()
     override suspend fun checkout() = server.checkout().explained()
     override suspend fun getOrders() = server.getOrders().explained()
+    override suspend fun getPendingOrders() = server.getPendingOrders().explained()
+    override suspend fun approveOrder(id: String) = server.approveOrder(id).explained()
+    override suspend fun rejectOrder(id: String) = server.rejectOrder(id).explained()
 
     override suspend fun getAreas() = server.getAreas().explained()
     override suspend fun getAreaStats() = server.getAreaStats().explained()

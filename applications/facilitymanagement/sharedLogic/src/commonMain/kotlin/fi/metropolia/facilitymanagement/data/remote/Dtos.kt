@@ -39,6 +39,19 @@ data class KeyCheckoutRequest(val employeeId: String)
 @Serializable
 data class ApiError(val message: String)
 
+/** POST shifts (managers). Times "HH:MM". */
+@Serializable
+data class NewShiftRequest(
+    val date: String,
+    val title: String,
+    val employeeId: String,
+    val type: String,
+    val startTime: String,
+    val endTime: String,
+    val areaId: String? = null,
+    val notes: String = "",
+)
+
 /** PUT keys/{id}/tag — puts an NFC tag (UID, uppercase hex) on a key set. */
 @Serializable
 data class RegisterTagRequest(val uid: String)

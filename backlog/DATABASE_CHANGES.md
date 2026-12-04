@@ -57,3 +57,15 @@ New tables only; nothing existing changed.
 | `audits` (area, user, note, created_at) + index | "Log custodial audit" (API #16). The newest audit is the area's `lastCleaned` ("Cleaned 3h ago") |
 | `key_checkouts` (set, user, checked_out_at, returned_at, returned_by) + **unique partial index: one open checkout per set** + index | Key check-out/return (API #19, #20) and the holder shown on key sets and NFC look-ups; `keysOut` in area stats. Rows are never deleted, so this is also the key history (part 10) |
 | Seed: three shifts per weekday from 3 days ago to 10 days ahead, only when `shifts` is empty | Demo data; dates follow the day the DB is created |
+
+## Part 5 — roles
+
+Uses `users.role` from Part 0 (Manager / Supervisor / Worker). Only `orders` changes:
+
+| Change | Why |
+|---|---|
+| `orders.decided_by INT NULL → users`, `orders.decided_at TIMESTAMPTZ NULL` | Who approved/rejected a cleaner's order, and when |
+| `orders.status` CHECK `PENDING / APPROVED / REJECTED`, default `PENDING` (old `PLACED` rows become `APPROVED`) + partial index on pending orders | A Worker's order waits for a manager; a manager's order is approved at once. Rejecting gives the stock back |
+
+**⚠ Review:** Supervisors get the same rights as Managers (plan shifts, approve orders, register NFC tags, add products,
+dashboard, change roles). If supervisors should have fewer rights, change `CanManage()` in `server/roles.go`.

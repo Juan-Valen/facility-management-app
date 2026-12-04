@@ -52,6 +52,14 @@ object MockData {
         Product("PRD-6300", "6430099990007", "PureHands Alcohol Sanitizer", "70% Ethanol Hand Rub Gel | 500ml Pump", 40, "Dermatologically tested."),
     )
 
+    /** Staff for shift planning in demo mode. */
+    val people = listOf(
+        UserSummary("u1", "Aino Virtanen", role = "Worker"),
+        UserSummary("u2", "David Kim", role = "Worker"),
+        UserSummary("u3", "Juho Lehtonen", role = "Supervisor"),
+        UserSummary("u4", "Marcus Vance", role = "Worker"),
+    )
+
     val areaStats = AreaStats(activeZones = 14, chemicals = 32, keysOut = 28)
 
     // Includes a missing key ring (1 / 2 Present) and an area without key rings.

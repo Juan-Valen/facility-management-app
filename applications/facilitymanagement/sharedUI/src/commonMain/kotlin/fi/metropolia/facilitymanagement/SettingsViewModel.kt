@@ -3,6 +3,7 @@ package fi.metropolia.facilitymanagement
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import fi.metropolia.facilitymanagement.data.Me
 import fi.metropolia.facilitymanagement.data.remote.ApiConfig
 import fi.metropolia.facilitymanagement.data.remote.Session
 import fi.metropolia.facilitymanagement.data.repository.WeCleanRepository
@@ -39,6 +40,7 @@ class SettingsViewModel(
     private val repository: WeCleanRepository = AppGraph.repository,
     private val settings: AppSettings = Settings.app,
     private val version: String = appVersion(),
+    user: StateFlow<Me?> = AppGraph.user.me,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -57,6 +59,9 @@ class SettingsViewModel(
 
     init {
         checkServer()
+        viewModelScope.launch {
+            user.collect { me -> if (me != null) setUser(me.name.ifBlank { me.email }, me.role) }
+        }
     }
 
     fun setThemeMode(mode: ThemeMode) {

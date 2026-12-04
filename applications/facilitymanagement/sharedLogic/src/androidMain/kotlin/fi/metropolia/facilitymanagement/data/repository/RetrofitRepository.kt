@@ -12,6 +12,7 @@ import fi.metropolia.facilitymanagement.data.remote.KeyVerifyRequest
 import fi.metropolia.facilitymanagement.data.remote.LoginRequest
 import fi.metropolia.facilitymanagement.data.remote.LoginResponse
 import fi.metropolia.facilitymanagement.data.remote.NewProductRequest
+import fi.metropolia.facilitymanagement.data.remote.NewShiftRequest
 import fi.metropolia.facilitymanagement.data.remote.Session
 import fi.metropolia.facilitymanagement.data.remote.SetQuantityRequest
 import fi.metropolia.facilitymanagement.data.remote.retrofit.RetrofitClient
@@ -34,7 +35,17 @@ class RetrofitRepository(private val service: WeCleanService = RetrofitClient.cr
         }
     }
 
+    override suspend fun getMe() = call { service.getMe() }
+    override suspend fun getUsers() = call { service.getUsers() }
     override suspend fun getShifts(from: String, to: String) = call { service.getShifts(from, to) }
+    override suspend fun createShift(request: NewShiftRequest) = call { service.createShift(request) }
+    override suspend fun deleteShift(id: String) = call<Unit> {
+        val r = service.deleteShift(id)
+        if (!r.isSuccessful) throw ApiHttpException(r.code(), r.errorBody()?.string())
+    }
+    override suspend fun getPendingOrders() = call { service.getPendingOrders() }
+    override suspend fun approveOrder(id: String) = call { service.approveOrder(id) }
+    override suspend fun rejectOrder(id: String) = call { service.rejectOrder(id) }
 
     override suspend fun searchProducts(query: String, status: StockStatus?) =
         call { service.getProducts(query.trim().ifEmpty { null }, status?.name) }

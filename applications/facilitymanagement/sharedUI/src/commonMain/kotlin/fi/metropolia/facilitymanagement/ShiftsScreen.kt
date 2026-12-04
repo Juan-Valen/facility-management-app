@@ -35,6 +35,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -75,6 +82,7 @@ internal fun ShiftsScreen(vm: ShiftsViewModel) {
         listOf(FilterOption<ShiftType>("All shifts", null)) + ShiftType.entries.map { FilterOption(it.name, it) }
     }
     val shifts = state.visibleShifts
+    var toDelete by remember { mutableStateOf<Shift?>(null) }
 
     // Keep "today" correct if the app stayed open past midnight.
     LifecycleResumeEffect(vm) {
@@ -143,14 +151,36 @@ internal fun ShiftsScreen(vm: ShiftsViewModel) {
                 )
             }
         }
+        if (state.canPlan && !state.monthView) item(key = "plan", contentType = "plan") {
+            Button(
+                onClick = vm::openPlanForm, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = WeColors.Accent, contentColor = WeColors.OnAccent),
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Plan shift on ${Dates.shortLabel(maxOf(state.selectedDate, state.today))}")
+            }
+        }
         items(shifts, key = { it.id }, contentType = { "shift" }) { shift ->
             ShiftCard(
                 shift = shift,
                 showDate = state.isSearching,
                 expanded = shift.id in state.expandedIds,
                 onToggle = { vm.toggleExpanded(shift.id) },
+                onDelete = if (state.canPlan) ({ toDelete = shift }) else null,
             )
         }
+    }
+
+    state.planForm?.let { PlanShiftDialog(state, it, vm) }
+    toDelete?.let { shift ->
+        AlertDialog(
+            onDismissRequest = { toDelete = null },
+            title = { Text("Delete shift?") },
+            text = { Text("${shift.title} • ${shift.employee} • ${Dates.shortLabel(shift.date)}") },
+            confirmButton = { TextButton(onClick = { vm.deleteShift(shift); toDelete = null }) { Text("Delete", color = WeColors.RedFg) } },
+            dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -348,7 +378,7 @@ private fun MonthDay(cell: MonthCell, isSelected: Boolean, isToday: Boolean, has
 }
 
 @Composable
-private fun ShiftCard(shift: Shift, showDate: Boolean, expanded: Boolean, onToggle: () -> Unit) {
+private fun ShiftCard(shift: Shift, showDate: Boolean, expanded: Boolean, onToggle: () -> Unit, onDelete: (() -> Unit)?) {
     WeCard(onClick = onToggle) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.Top) {
@@ -375,6 +405,9 @@ private fun ShiftCard(shift: Shift, showDate: Boolean, expanded: Boolean, onTogg
                     DetailRow(Icons.Filled.Schedule, shift.time)
                     DetailRow(Icons.Filled.Place, shift.location)
                     if (shift.notes.isNotBlank()) Text(shift.notes, color = WeColors.Muted, fontSize = 13.sp)
+                    if (onDelete != null) TextButton(onClick = onDelete, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Delete shift", color = WeColors.RedFg)
+                    }
                 }
             }
         }

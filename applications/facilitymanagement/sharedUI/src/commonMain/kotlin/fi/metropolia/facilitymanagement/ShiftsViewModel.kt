@@ -3,7 +3,11 @@ package fi.metropolia.facilitymanagement
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import fi.metropolia.facilitymanagement.data.Area
 import fi.metropolia.facilitymanagement.data.Dates
+import fi.metropolia.facilitymanagement.data.Permissions
+import fi.metropolia.facilitymanagement.data.UserSummary
+import fi.metropolia.facilitymanagement.data.remote.NewShiftRequest
 import fi.metropolia.facilitymanagement.data.MonthCell
 import fi.metropolia.facilitymanagement.data.Shift
 import fi.metropolia.facilitymanagement.data.ShiftType
@@ -15,6 +19,28 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+/** "Plan shift" form (managers). Times are "HH:MM". */
+@Immutable
+data class PlanShiftForm(
+    val date: String,
+    val title: String = "",
+    val employeeId: String? = null,
+    val type: ShiftType = ShiftType.Normal,
+    val startTime: String = "08:00",
+    val endTime: String = "16:00",
+    val areaId: String? = null,
+    val notes: String = "",
+    val saving: Boolean = false,
+    val error: String? = null,
+) {
+    val timesValid: Boolean get() = TIME.matches(startTime) && TIME.matches(endTime) && endTime > startTime
+    val canSave: Boolean get() = title.isNotBlank() && employeeId != null && timesValid && !saving
+
+    private companion object {
+        val TIME = Regex("^([01][0-9]|2[0-3]):[0-5][0-9]$")
+    }
+}
 
 @Immutable
 data class ShiftsUiState(
@@ -29,6 +55,12 @@ data class ShiftsUiState(
     /** All loaded shifts grouped by ISO date. */
     val shiftsByDate: Map<String, List<Shift>> = emptyMap(),
     val isLoading: Boolean = false,
+    /** Managers plan and delete shifts (from the role). */
+    val canPlan: Boolean = false,
+    val planForm: PlanShiftForm? = null,
+    /** People and areas for the plan form (loaded when it opens). */
+    val staff: List<UserSummary> = emptyList(),
+    val areas: List<Area> = emptyList(),
 ) {
     // Derived values are computed once per state instance (not on every read), so the calendar
     // gets stable inputs and only redraws when they actually change.
@@ -60,10 +92,13 @@ class ShiftsViewModel(
     private val messages: MessageBus = AppGraph.messages,
     /** Source of "today" (epoch day). Re-read on resume so the calendar is right after midnight. */
     private val todayEpochDay: () -> Long = ::currentLocalEpochDay,
+    permissions: StateFlow<Permissions> = AppGraph.user.permissions,
 ) : ViewModel() {
 
     private var today = Dates.isoOf(todayEpochDay())
-    private val _uiState = MutableStateFlow(ShiftsUiState(today = today, selectedDate = today, displayedMonth = today))
+    private val _uiState = MutableStateFlow(
+        ShiftsUiState(today = today, selectedDate = today, displayedMonth = today, canPlan = permissions.value.planShifts)
+    )
     val uiState: StateFlow<ShiftsUiState> = _uiState.asStateFlow()
 
     /** Ranges ("from..to") already fetched; avoids refetching on every tap. */
@@ -72,6 +107,60 @@ class ShiftsViewModel(
 
     init {
         ensureWeekLoaded(today)
+        viewModelScope.launch {
+            permissions.collect { p ->
+                _uiState.update { it.copy(canPlan = p.planShifts, planForm = if (p.planShifts) it.planForm else null) }
+            }
+        }
+    }
+
+    // Planning (managers)
+    fun openPlanForm() {
+        val s = _uiState.value
+        if (!s.canPlan) return
+        _uiState.update { it.copy(planForm = PlanShiftForm(date = maxOf(s.selectedDate, today))) }
+        viewModelScope.launch {
+            if (_uiState.value.staff.isEmpty()) repository.getUsers().onSuccess { list -> _uiState.update { it.copy(staff = list) } }
+            if (_uiState.value.areas.isEmpty()) repository.getAreas().onSuccess { list -> _uiState.update { it.copy(areas = list) } }
+        }
+    }
+
+    fun updatePlanForm(change: (PlanShiftForm) -> PlanShiftForm) =
+        _uiState.update { s -> s.planForm?.let { s.copy(planForm = change(it).copy(error = null)) } ?: s }
+
+    fun closePlanForm() = _uiState.update { it.copy(planForm = null) }
+
+    fun savePlan() {
+        val form = _uiState.value.planForm ?: return
+        if (!_uiState.value.canPlan || !form.canSave) return
+        _uiState.update { it.copy(planForm = form.copy(saving = true)) }
+        viewModelScope.launch {
+            repository.createShift(
+                NewShiftRequest(form.date, form.title.trim(), form.employeeId!!, form.type.name, form.startTime, form.endTime,
+                    form.areaId, form.notes.trim())
+            ).onSuccess { shift ->
+                _uiState.update { s ->
+                    s.copy(planForm = null, shiftsByDate = s.shiftsByDate + (shift.date to (s.shiftsByDate[shift.date].orEmpty() + shift)))
+                }
+                messages.show("Shift planned for ${shift.employee}")
+            }.onFailure { e ->
+                _uiState.update { s -> s.copy(planForm = s.planForm?.copy(saving = false, error = e.message ?: "Couldn't save the shift")) }
+            }
+        }
+    }
+
+    fun deleteShift(shift: Shift) {
+        if (!_uiState.value.canPlan) return
+        viewModelScope.launch {
+            repository.deleteShift(shift.id)
+                .onSuccess {
+                    _uiState.update { s ->
+                        s.copy(shiftsByDate = s.shiftsByDate + (shift.date to s.shiftsByDate[shift.date].orEmpty().filterNot { it.id == shift.id }))
+                    }
+                    messages.show("Shift deleted")
+                }
+                .onFailure { messages.show("Couldn't delete the shift: ${it.message ?: "try again"}") }
+        }
     }
 
     // Selection & navigation

@@ -31,7 +31,7 @@ class NfcViewModelTest {
     @AfterTest
     fun tearDown() = TestMain.reset()
 
-    private fun vm(r: WeCleanRepository = repo) = NfcViewModel(r, bus)
+    private fun vm(r: WeCleanRepository = repo) = NfcViewModel(r, bus, kotlinx.coroutines.flow.MutableStateFlow(fi.metropolia.facilitymanagement.data.Permissions.Manager))
 
     @Test
     fun scannedTagOfAvailableKeyIsFoundAndCanBeCheckedOutAndReturned() {

@@ -65,3 +65,23 @@ class AppSettingsTest {
         assertFalse(ApiConfig.isLocalDevServer("https", "192.168.1.20"))
     }
 }
+
+class RolesTest {
+    @Test
+    fun parsesRolesAndDefaultsToCleaner() {
+        kotlin.test.assertEquals(fi.metropolia.facilitymanagement.data.Role.Manager, fi.metropolia.facilitymanagement.data.Role.parse("manager"))
+        kotlin.test.assertEquals(fi.metropolia.facilitymanagement.data.Role.Worker, fi.metropolia.facilitymanagement.data.Role.parse("Guest"))
+        kotlin.test.assertEquals(fi.metropolia.facilitymanagement.data.Role.Worker, fi.metropolia.facilitymanagement.data.Role.parse(null))
+        val sup = fi.metropolia.facilitymanagement.data.Permissions.forRole(fi.metropolia.facilitymanagement.data.Role.Supervisor)
+        assertTrue(sup.approveOrders && !sup.ordersNeedApproval)
+    }
+
+    @Test
+    fun meJsonFromServerIsRead() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val me = json.decodeFromString<fi.metropolia.facilitymanagement.data.Me>(
+            """{"id":"3","name":"Bob","email":"bob@x","role":"Worker","permissions":{"planShifts":false,"approveOrders":false,"seeDashboard":false,"registerTags":false,"addProducts":false,"ordersNeedApproval":true}}""")
+        assertFalse(me.permissions.approveOrders)
+        kotlin.test.assertEquals(fi.metropolia.facilitymanagement.data.Role.Worker, me.roleValue)
+    }
+}
