@@ -1,5 +1,6 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -139,10 +140,10 @@ class SuppliesViewModel(
                             orders = st.orders.map { if (it.id == id) order else it },
                         )
                     }
-                    messages.show(if (approve) "Order ${order.id} approved" else "Order ${order.id} rejected, stock returned")
+                    messages.show(if (approve) text(Res.string.order_x_approved, order.id) else text(Res.string.order_x_rejected_stock_returned, order.id))
                     if (!approve) search(debounce = false)
                 }
-                .onFailure { messages.show("Couldn't update the order: ${it.message ?: "try again"}") }
+                .onFailure { messages.show(text(Res.string.couldn_t_update_the_order_x, reason(it))) }
             _uiState.update { it.copy(deciding = it.deciding - id) }
         }
     }
@@ -157,7 +158,7 @@ class SuppliesViewModel(
             try {
                 repository.searchProducts(s.query, s.stockFilter)
                     .onSuccess { list -> _uiState.update { it.copy(products = list) } }
-                    .onFailure { messages.show("Couldn't load supplies") }
+                    .onFailure { messages.show(text(Res.string.couldn_t_load_supplies)) }
             } finally {
                 // Also runs when a newer search cancels this one, so the loading bar never sticks.
                 _uiState.update { it.copy(isLoading = false) }
@@ -182,7 +183,7 @@ class SuppliesViewModel(
                         showScannedProduct(p)
                     }
                 }
-                .onFailure { messages.show("Couldn't look up the barcode. Check your connection and try again.") }
+                .onFailure { messages.show(text(Res.string.couldn_t_look_up_the_barcode)) }
         }
     }
 
@@ -209,10 +210,10 @@ class SuppliesViewModel(
                 repository.createProduct(NewProductRequest(barcode, name.trim(), description.trim(), stock))
                     .onSuccess { p ->
                         _uiState.update { it.copy(notFoundBarcode = null) }
-                        messages.show("${p.name} added")
+                        messages.show(text(Res.string.x_added, p.name))
                         showScannedProduct(p)
                     }
-                    .onFailure { messages.show("Couldn't add the product") }
+                    .onFailure { messages.show(text(Res.string.couldn_t_add_the_product)) }
             } finally {
                 _uiState.update { it.copy(savingProduct = false) }
             }
@@ -237,7 +238,7 @@ class SuppliesViewModel(
     fun addToCart(product: Product) {
         val current = _uiState.value.inCart(product.id)
         if (current >= product.stock) {
-            messages.show(if (product.stock == 0) "${product.name} is out of stock" else "Only ${product.stock} in stock")
+            messages.show(if (product.stock == 0) text(Res.string.x_is_out_of_stock, product.name) else text(Res.string.only_x_in_stock, product.stock))
             return
         }
         mutateCart(optimistic = withQuantity(product, current + 1)) { repository.addToCart(product.id, 1) }
@@ -245,7 +246,7 @@ class SuppliesViewModel(
 
     fun setQuantity(product: Product, quantity: Int) {
         val q = quantity.coerceIn(0, product.stock)
-        if (quantity > product.stock) messages.show("Only ${product.stock} in stock")
+        if (quantity > product.stock) messages.show(text(Res.string.only_x_in_stock, product.stock))
         if (q == _uiState.value.inCart(product.id)) return
         mutateCart(optimistic = withQuantity(product, q)) { repository.setCartQuantity(product.id, q) }
     }
@@ -269,16 +270,16 @@ class SuppliesViewModel(
                         .onSuccess { order ->
                             _uiState.update { it.copy(cart = Cart(), orders = listOf(order) + it.orders) }
                             messages.show(
-                                if (order.isQueued) "Offline: the order (${order.totalQuantity} items) is sent when you're back online"
-                                else if (order.isPending) "Order ${order.id} sent for approval (${order.totalQuantity} items)"
-                                else "Order ${order.id} placed (${order.totalQuantity} items)"
+                                if (order.isQueued) text(Res.string.order_queued_offline_x, order.totalQuantity)
+                                else if (order.isPending) text(Res.string.order_sent_for_approval_x_x, order.id, order.totalQuantity)
+                                else text(Res.string.order_placed_x_x, order.id, order.totalQuantity)
                             )
                             if (_uiState.value.canApprove) loadPendingOrders()
                             search(debounce = false) // stock changed
                             loadLowStock()
                         }
                         .onFailure {
-                            messages.show("Checkout failed: ${it.message ?: "try again"}")
+                            messages.show(text(Res.string.checkout_failed_x, reason(it)))
                             loadCart()
                         }
                 } finally {
@@ -322,7 +323,7 @@ class SuppliesViewModel(
                     .onSuccess { cart -> _uiState.update { it.copy(cart = cart) } }
                     .onFailure {
                         _uiState.update { it.copy(cart = previous) }
-                        messages.show("Cart update failed: ${it.message ?: "try again"}")
+                        messages.show(text(Res.string.cart_update_failed_x, reason(it)))
                     }
             }
         }

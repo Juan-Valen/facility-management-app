@@ -1,5 +1,7 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -78,28 +80,28 @@ internal fun WeCleanHeader(showCart: Boolean, cartCount: Int, onRefresh: () -> U
                 Modifier.size(36.dp).clip(RoundedCornerShape(6.dp)).background(WeColors.LogoBg),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Filled.Business, contentDescription = "WeClean logo", tint = WeColors.Teal, modifier = Modifier.size(22.dp))
+                Icon(Icons.Filled.Business, contentDescription = stringResource(Res.string.weclean_logo), tint = WeColors.Teal, modifier = Modifier.size(22.dp))
             }
             Spacer(Modifier.width(10.dp))
-            Text("WeClean", color = WeColors.Navy, fontWeight = FontWeight.Bold, fontSize = 21.sp)
+            Text(stringResource(Res.string.weclean), color = WeColors.Navy, fontWeight = FontWeight.Bold, fontSize = 21.sp)
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onRefresh) {
-                Icon(Icons.Filled.Sync, contentDescription = "Refresh", tint = WeColors.Ink)
+                Icon(Icons.Filled.Sync, contentDescription = stringResource(Res.string.refresh), tint = WeColors.Ink)
             }
             if (showCart) {
                 IconButton(onClick = onCart) {
                     BadgedBox(badge = { if (cartCount > 0) Badge { Text("$cartCount") } }) {
-                        Icon(Icons.Outlined.ShoppingCart, contentDescription = "Cart", tint = WeColors.Muted)
+                        Icon(Icons.Outlined.ShoppingCart, contentDescription = stringResource(Res.string.cart), tint = WeColors.Muted)
                     }
                 }
             }
             if (onDashboard != null) {
                 IconButton(onClick = onDashboard) {
-                    Icon(Icons.Outlined.Insights, contentDescription = "Dashboard", tint = WeColors.Ink)
+                    Icon(Icons.Outlined.Insights, contentDescription = stringResource(Res.string.dashboard), tint = WeColors.Ink)
                 }
             }
             IconButton(onClick = onSettings) {
-                Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = WeColors.Ink)
+                Icon(Icons.Outlined.Settings, contentDescription = stringResource(Res.string.settings), tint = WeColors.Ink)
             }
         }
     }
@@ -115,7 +117,7 @@ internal fun <T> SearchBar(
     filterOptions: List<FilterOption<T>> = emptyList(),
     selectedFilter: T? = null,
     onFilterSelected: (T?) -> Unit = {},
-    placeholder: String = "Search",
+    placeholder: String = stringResource(Res.string.search),
     /** Extra button before the filter, e.g. the barcode scanner on Supplies. */
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -146,7 +148,7 @@ internal fun <T> SearchBar(
             }
             if (query.isNotEmpty()) {
                 IconButton(onClick = { onQueryChange("") }) {
-                    Icon(Icons.Filled.Close, contentDescription = "Clear", tint = WeColors.Muted)
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(Res.string.clear), tint = WeColors.Muted)
                 }
             }
             trailing?.invoke()
@@ -155,7 +157,7 @@ internal fun <T> SearchBar(
             if (filterOptions.isNotEmpty()) Box {
                 IconButton(onClick = { menuOpen = true }) {
                     Icon(
-                        Icons.Filled.Tune, contentDescription = "Filter",
+                        Icons.Filled.Tune, contentDescription = stringResource(Res.string.filter),
                         tint = if (selectedFilter != null) WeColors.Teal else WeColors.Muted
                     )
                 }
@@ -216,21 +218,21 @@ internal fun QuantityStepper(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier.height(40.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, WeColors.Border, RoundedCornerShape(8.dp)),
+        modifier.height(48.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, WeColors.Border, RoundedCornerShape(8.dp)),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(onClick = onDecrement, modifier = Modifier.size(40.dp)) {
+        IconButton(onClick = onDecrement, modifier = Modifier.size(48.dp)) {
             Icon(
                 if (quantity <= 1) Icons.Outlined.Delete else Icons.Filled.Remove,
-                contentDescription = if (quantity <= 1) "Remove" else "Decrease", tint = WeColors.Navy
+                contentDescription = if (quantity <= 1) stringResource(Res.string.remove) else stringResource(Res.string.decrease), tint = WeColors.Navy
             )
         }
         Text(
             "$quantity", color = WeColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp,
             textAlign = TextAlign.Center, modifier = Modifier.width(32.dp)
         )
-        IconButton(onClick = onIncrement, enabled = quantity < max, modifier = Modifier.size(40.dp)) {
-            Icon(Icons.Filled.Add, contentDescription = "Increase", tint = if (quantity < max) WeColors.Navy else WeColors.Border)
+        IconButton(onClick = onIncrement, enabled = quantity < max, modifier = Modifier.size(48.dp)) {
+            Icon(Icons.Filled.Add, contentDescription = stringResource(Res.string.increase), tint = if (quantity < max) WeColors.Navy else WeColors.Border)
         }
     }
 }

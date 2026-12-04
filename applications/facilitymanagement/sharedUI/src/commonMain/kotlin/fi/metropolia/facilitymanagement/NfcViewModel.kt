@@ -1,5 +1,6 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -28,7 +29,7 @@ sealed interface NfcStatus {
     data class Found(val uid: String, val key: KeyItem, val verified: Boolean? = null) : NfcStatus
     /** No key set has this tag (managers can register it). */
     data class UnknownTag(val uid: String) : NfcStatus
-    data class Problem(val message: String, val kind: NfcProblem) : NfcStatus
+    data class Problem(val message: UiText, val kind: NfcProblem) : NfcStatus
 }
 
 enum class NfcProblem { NoNfc, NfcOff, NotAllowed, ServerDown, Failed }
@@ -137,7 +138,15 @@ class NfcViewModel(
             NFC_NOT_ALLOWED -> NfcProblem.NotAllowed
             else -> NfcProblem.Failed
         }
-        _uiState.update { it.copy(status = NfcStatus.Problem(message, kind)) }
+        // The platform scanners report these constants; show them in the user's language.
+        val shown = when (message) {
+            NFC_UNAVAILABLE -> text(Res.string.nfc_unavailable)
+            NFC_DISABLED -> text(Res.string.nfc_disabled)
+            NFC_NOT_ALLOWED -> text(Res.string.nfc_not_allowed)
+            NFC_READ_FAILED -> text(Res.string.nfc_read_failed)
+            else -> UiText.Raw(message)
+        }
+        _uiState.update { it.copy(status = NfcStatus.Problem(shown, kind)) }
     }
 
     fun reset() {
@@ -177,7 +186,7 @@ class NfcViewModel(
 
     private fun register(keyId: String, uid: String) {
         if (!NfcTag.isUid(uid)) {
-            _uiState.update { it.copy(status = NfcStatus.Problem("That isn't an NFC tag UID. Scan the tag to register it.", NfcProblem.Failed)) }
+            _uiState.update { it.copy(status = NfcStatus.Problem(text(Res.string.that_isn_t_an_nfc_tag), NfcProblem.Failed)) }
             return
         }
         _uiState.update { it.copy(busy = true, status = NfcStatus.Looking(uid)) }
@@ -192,20 +201,20 @@ class NfcViewModel(
                             registerKeyId = null,
                         )
                     }
-                    messages.show("Tag registered to ${key.name}")
+                    messages.show(text(Res.string.tag_registered_to_x, key.name))
                 }
                 .onFailure { e ->
                     val text = e.message.orEmpty()
                     _uiState.update {
-                        it.copy(status = if ((e as? ServerError)?.status == 409 || "409" in text) NfcStatus.Problem("This tag is already on another key set.", NfcProblem.Failed) else problemFor(e))
+                        it.copy(status = if ((e as? ServerError)?.status == 409 || "409" in text) NfcStatus.Problem(text(Res.string.this_tag_is_already_on_another), NfcProblem.Failed) else problemFor(e))
                     }
                 }
             _uiState.update { it.copy(busy = false) }
         }
     }
 
-    fun checkOut() = keyAction("Checked out") { repository.checkoutKey(it.id) }
-    fun returnKey() = keyAction("Returned") { repository.returnKey(it.id) }
+    fun checkOut() = keyAction({ text(Res.string.checked_out_x, it) }) { repository.checkoutKey(it.id) }
+    fun returnKey() = keyAction({ text(Res.string.returned_x, it) }) { repository.returnKey(it.id) }
 
     /** Confirms the scanned tag is the one registered on this key set and that the ring isn't out. */
     fun verify() {
@@ -224,7 +233,7 @@ class NfcViewModel(
     private fun updateFound(change: (NfcStatus.Found) -> NfcStatus.Found) =
         _uiState.update { s -> (s.status as? NfcStatus.Found)?.let { s.copy(status = change(it)) } ?: s }
 
-    private fun keyAction(done: String, call: suspend (KeyItem) -> Result<KeyItem>) {
+    private fun keyAction(done: (String) -> UiText, call: suspend (KeyItem) -> Result<KeyItem>) {
         val found = _uiState.value.status as? NfcStatus.Found ?: return
         if (_uiState.value.busy) return
         _uiState.update { it.copy(busy = true) }
@@ -232,14 +241,14 @@ class NfcViewModel(
             call(found.key)
                 .onSuccess { key ->
                     updateFound { it.copy(key = key, verified = null) }
-                    messages.show("$done ${key.name}")
+                    messages.show(done(key.name))
                 }
-                .onFailure { e -> messages.show(if (e.message == SERVER_DOWN) SERVER_DOWN else e.message ?: "Action failed") }
+                .onFailure { e -> messages.show(e.messageOr(text(Res.string.action_failed))) }
             _uiState.update { it.copy(busy = false) }
         }
     }
 
     private fun problemFor(e: Throwable): NfcStatus.Problem =
-        if (e.message == SERVER_DOWN) NfcStatus.Problem(SERVER_DOWN, NfcProblem.ServerDown)
-        else NfcStatus.Problem("Couldn't look up the tag. Try again.", NfcProblem.Failed)
+        if (e.message == SERVER_DOWN) NfcStatus.Problem(text(Res.string.server_down), NfcProblem.ServerDown)
+        else NfcStatus.Problem(text(Res.string.couldn_t_look_up_the_tag), NfcProblem.Failed)
 }

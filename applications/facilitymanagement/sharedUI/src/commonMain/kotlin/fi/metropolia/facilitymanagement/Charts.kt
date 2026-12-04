@@ -1,5 +1,7 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,9 +50,10 @@ import fi.metropolia.facilitymanagement.data.NamedQuantity
 @Composable
 internal fun DayBarChart(days: List<DayValue>, unit: String, title: String, modifier: Modifier = Modifier) {
     var selected by remember(days) { mutableStateOf<Int?>(null) }
+    val dateLabels = rememberDateLabels()
     val max = (days.maxOfOrNull { it.value } ?: 0).coerceAtLeast(1)
     val peak = days.indices.maxByOrNull { days[it].value }?.takeIf { days[it].value > 0 }
-    val summary = "$title: " + days.joinToString { "${Dates.weekdayShort(it.date)} ${it.value}" } + " $unit"
+    val summary = "$title: " + days.joinToString { "${dateLabels.weekday(it.date)} ${it.value}" } + " $unit"
     val chartColor = WeColors.Chart
     val baseline = WeColors.Border
 
@@ -79,7 +82,7 @@ internal fun DayBarChart(days: List<DayValue>, unit: String, title: String, modi
         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
             days.forEachIndexed { i, d ->
                 Text(
-                    if (i == days.lastIndex) "Today" else Dates.weekdayShort(d.date),
+                    if (i == days.lastIndex) stringResource(Res.string.today) else dateLabels.weekday(d.date),
                     color = if (i == days.lastIndex) WeColors.Ink else WeColors.Muted, fontSize = 11.sp,
                     fontWeight = if (i == days.lastIndex) FontWeight.SemiBold else FontWeight.Normal,
                     textAlign = TextAlign.Center, modifier = Modifier.weight(1f),

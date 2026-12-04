@@ -1,5 +1,9 @@
 package fi.metropolia.facilitymanagement
 
+import org.jetbrains.compose.resources.StringResource
+import fi.metropolia.facilitymanagement.resources.*
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -93,7 +97,6 @@ import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.jetbrains.compose.resources.decodeToImageBitmap
 
-internal const val DELETED_TEXT = "This message was deleted"
 
 /** Everything the thread can ask the ViewModel to do. Create once per ViewModel (stable). */
 @Immutable
@@ -115,9 +118,9 @@ internal class ThreadActions(
 )
 
 /** Short text for a message in quotes and previews ("📷 Photo" for a photo without caption). */
-internal fun ChatMessage.previewText(): String = when {
-    deleted -> DELETED_TEXT
-    imageId != null -> "📷 " + text.ifEmpty { "Photo" }
+internal fun ChatMessage.previewText(labels: ChatLabels = ChatLabels()): String = when {
+    deleted -> labels.deleted
+    imageId != null -> "📷 " + text.ifEmpty { labels.photo }
     else -> text
 }
 
@@ -140,22 +143,23 @@ private fun buildRows(
     now: Long,
     participantName: String,
     marker: UnreadMarker?,
+    labels: ChatLabels = ChatLabels(),
 ): List<ThreadRow> {
     val byId = messages.associateBy { it.id }
     val rows = ArrayList<ThreadRow>(messages.size + 6)
     messages.forEachIndexed { i, msg ->
         val prev = messages.getOrNull(i - 1)
         val newDay = prev == null || !ChatTime.sameDay(prev.sentAt, msg.sentAt)
-        if (newDay) rows += DayRow(ChatTime.dayLabel(msg.sentAt, now), "day-${msg.sentAt}")
+        if (newDay) rows += DayRow(ChatTime.dayLabel(msg.sentAt, now, labels), "day-${msg.sentAt}")
         if (marker != null && msg.id == marker.messageId) rows += UnreadRow(marker.count)
         val quote = msg.replyToId?.let { id ->
             val original = byId[id]
             when {
-                original == null -> Quote(id, "", "Original message", mine = false)
+                original == null -> Quote(id, "", labels.originalMessage, mine = false)
                 else -> Quote(
                     id,
-                    author = if (original.senderId == myId) "You" else participantName,
-                    text = original.previewText(),
+                    author = if (original.senderId == myId) labels.you else participantName,
+                    text = original.previewText(labels),
                     mine = original.senderId == myId,
                 )
             }
@@ -176,7 +180,7 @@ internal fun ChatThreadScreen(
     draft: String,
     replyTo: ChatMessage?,
     unreadMarker: UnreadMarker?,
-    quickReplies: List<String>,
+    quickReplies: List<StringResource>,
     canLoadOlder: Boolean,
     isLoadingOlder: Boolean,
     pendingPhoto: ByteArray?,
@@ -184,8 +188,9 @@ internal fun ChatThreadScreen(
     actions: ThreadActions,
 ) {
     val participantName = conversation.participant.name
-    val rows = remember(messages, myId, now, participantName, unreadMarker) {
-        buildRows(messages, myId, now, participantName, unreadMarker)
+    val labels = rememberChatLabels()
+    val rows = remember(messages, myId, now, participantName, unreadMarker, labels) {
+        buildRows(messages, myId, now, participantName, unreadMarker, labels)
     }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -242,11 +247,11 @@ internal fun ChatThreadScreen(
                 }
             }
         }
-        if (draft.isEmpty() && replyTo == null && pendingPhoto == null) QuickReplies(quickReplies, actions.onQuickReply)
+        if (draft.isEmpty() && replyTo == null && pendingPhoto == null) QuickReplies(quickReplies.map { stringResource(it) }, actions.onQuickReply)
         if (replyTo != null) {
             ReplyPreview(
-                author = if (replyTo.senderId == myId) "You" else participantName,
-                text = replyTo.previewText(),
+                author = if (replyTo.senderId == myId) stringResource(Res.string.you) else participantName,
+                text = replyTo.previewText(labels),
                 onCancel = actions.onCancelReply,
             )
         }
@@ -265,12 +270,12 @@ internal fun ChatThreadScreen(
     confirmDelete?.let { msg ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
-            title = { Text("Delete message?") },
-            text = { Text("It will be deleted for everyone in this chat.") },
+            title = { Text(stringResource(Res.string.delete_message)) },
+            text = { Text(stringResource(Res.string.it_will_be_deleted_for_everyone)) },
             confirmButton = {
-                TextButton(onClick = { actions.onDelete(msg); confirmDelete = null }) { Text("Delete", color = WeColors.RedFg) }
+                TextButton(onClick = { actions.onDelete(msg); confirmDelete = null }) { Text(stringResource(Res.string.delete), color = WeColors.RedFg) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(stringResource(Res.string.cancel)) } },
         )
     }
 }
@@ -345,7 +350,7 @@ private fun ThreadTopBar(conversation: Conversation, onBack: () -> Unit) {
     Surface(color = WeColors.Accent, shadowElevation = 2.dp) {
         Row(Modifier.fillMaxWidth().height(60.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to chats", tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.back_to_chats), tint = Color.White)
             }
             Avatar(p, 40)
             Spacer(Modifier.width(10.dp))
@@ -364,7 +369,7 @@ private fun ThreadTopBar(conversation: Conversation, onBack: () -> Unit) {
 private fun EmptyThreadHint(name: String) {
     Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
         Text(
-            "Say hi to ${name.substringBefore(" ")} 👋", color = WeColors.ChatMeta, fontSize = 14.sp,
+            stringResource(Res.string.say_hi_to_x, name.substringBefore(" ")), color = WeColors.ChatMeta, fontSize = 14.sp,
             modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(WeColors.Surface.copy(alpha = 0.85f))
                 .padding(horizontal = 12.dp, vertical = 6.dp)
         )
@@ -389,7 +394,7 @@ private fun UnreadDivider(count: Int) {
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            "$count unread ${if (count == 1) "message" else "messages"}",
+            pluralStringResource(Res.plurals.unread_messages, count, count),
             color = WeColors.ChatUnread, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
         )
     }
@@ -430,9 +435,9 @@ private fun MessageBubble(
                 shadowElevation = 1.dp,
                 modifier = Modifier.widthIn(max = 300.dp).clip(shape).combinedClickable(
                     role = Role.Button,
-                    onClickLabel = if (failed) "Retry sending" else null,
+                    onClickLabel = if (failed) stringResource(Res.string.retry_sending) else null,
                     onClick = { if (failed) actions.onRetry(msg) },
-                    onLongClickLabel = "Message options",
+                    onLongClickLabel = stringResource(Res.string.message_options),
                     onLongClick = { if (!msg.deleted) menuOpen = true },
                 ),
             ) {
@@ -444,13 +449,13 @@ private fun MessageBubble(
                         ChatPhoto(image, onOpen = onOpenImage, onRetry = { onImageNeeded(imageId) }, onLongPress = { menuOpen = true })
                     }
                     if (msg.deleted) {
-                        Text("🚫 $DELETED_TEXT", color = WeColors.ChatMeta, fontSize = 14.sp, fontStyle = FontStyle.Italic)
+                        Text("🚫 " + stringResource(Res.string.this_message_was_deleted), color = WeColors.ChatMeta, fontSize = 14.sp, fontStyle = FontStyle.Italic)
                     } else if (msg.text.isNotEmpty()) {
                         Text(msg.text, color = WeColors.Ink, fontSize = 15.sp, lineHeight = 20.sp)
                     }
                     Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                         if (failed) {
-                            Text("Not sent · Tap to retry", color = WeColors.RedFg, fontSize = 11.sp)
+                            Text(stringResource(Res.string.not_sent_tap_to_retry), color = WeColors.RedFg, fontSize = 11.sp)
                             Spacer(Modifier.width(4.dp))
                         }
                         Text(ChatTime.clock(msg.sentAt), color = WeColors.ChatMeta, fontSize = 11.sp)
@@ -464,21 +469,21 @@ private fun MessageBubble(
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 if (canReply) {
                     DropdownMenuItem(
-                        text = { Text("Reply") },
+                        text = { Text(stringResource(Res.string.reply)) },
                         leadingIcon = { Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null) },
                         onClick = { menuOpen = false; actions.onReply(msg) },
                     )
                 }
                 if (!msg.deleted && msg.text.isNotEmpty()) {
                     DropdownMenuItem(
-                        text = { Text("Copy") },
+                        text = { Text(stringResource(Res.string.copy)) },
                         leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
                         onClick = { menuOpen = false; clipboard.setText(AnnotatedString(msg.text)); actions.onCopied() },
                     )
                 }
                 if (canDelete) {
                     DropdownMenuItem(
-                        text = { Text("Delete", color = WeColors.RedFg) },
+                        text = { Text(stringResource(Res.string.delete), color = WeColors.RedFg) },
                         leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = WeColors.RedFg) },
                         onClick = { menuOpen = false; onDeleteRequest(msg) },
                     )
@@ -493,7 +498,7 @@ private fun QuoteBlock(quote: Quote, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(bottom = 4.dp).height(IntrinsicSize.Min)
             .clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.05f))
-            .clickable(onClickLabel = "Show original message", role = Role.Button, onClick = onClick)
+            .clickable(onClickLabel = stringResource(Res.string.show_original_message), role = Role.Button, onClick = onClick)
     ) {
         Box(Modifier.width(4.dp).fillMaxHeight().background(if (quote.mine) WeColors.Teal else WeColors.Navy))
         Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
@@ -512,7 +517,7 @@ private fun JumpToBottom(unseen: Int, modifier: Modifier, onClick: () -> Unit) {
         badge = { if (unseen > 0) Badge(containerColor = WeColors.ChatUnread) { Text(if (unseen > 99) "99+" else "$unseen") } },
     ) {
         SmallFloatingActionButton(onClick = onClick, containerColor = WeColors.Surface, contentColor = WeColors.Navy, shape = CircleShape) {
-            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Scroll to newest message")
+            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(Res.string.scroll_to_newest_message))
         }
     }
 }
@@ -529,7 +534,7 @@ private fun QuickReplies(replies: List<String>, onPick: (String) -> Unit) {
                 text, color = WeColors.Navy, fontSize = 13.sp, fontWeight = FontWeight.Medium,
                 modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(WeColors.Surface)
                     .border(1.dp, WeColors.Border, RoundedCornerShape(16.dp))
-                    .clickable(onClickLabel = "Send \"$text\"", role = Role.Button) { onPick(text) }
+                    .clickable(onClickLabel = stringResource(Res.string.send_x, text), role = Role.Button) { onPick(text) }
                     .padding(horizontal = 12.dp, vertical = 7.dp)
             )
         }
@@ -542,10 +547,10 @@ private fun ReplyPreview(author: String, text: String, onCancel: () -> Unit) {
         Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(4.dp).fillMaxHeight().background(WeColors.Teal))
             Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 6.dp)) {
-                Text("Replying to $author", color = WeColors.Teal, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(Res.string.replying_to_x, author), color = WeColors.Teal, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Text(text, color = WeColors.ChatMeta, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconButton(onClick = onCancel) { Icon(Icons.Filled.Close, contentDescription = "Cancel reply", tint = WeColors.ChatMeta) }
+            IconButton(onClick = onCancel) { Icon(Icons.Filled.Close, contentDescription = stringResource(Res.string.cancel_reply), tint = WeColors.ChatMeta) }
         }
     }
 }
@@ -570,7 +575,7 @@ private fun InputBar(
                     Modifier.weight(1f).heightIn(min = 48.dp).padding(start = 16.dp, top = 12.dp, bottom = 12.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
-                    if (draft.isEmpty()) Text(if (hasPhoto) "Add a caption" else "Message", color = WeColors.ChatMeta, fontSize = 16.sp)
+                    if (draft.isEmpty()) Text(if (hasPhoto) stringResource(Res.string.add_a_caption) else stringResource(Res.string.message), color = WeColors.ChatMeta, fontSize = 16.sp)
                     BasicTextField(
                         value = draft,
                         onValueChange = onDraftChange,
@@ -582,16 +587,16 @@ private fun InputBar(
                 }
                 Box {
                     IconButton(onClick = { attachOpen = true }) {
-                        Icon(Icons.Filled.PhotoCamera, contentDescription = "Send a photo", tint = WeColors.ChatMeta)
+                        Icon(Icons.Filled.PhotoCamera, contentDescription = stringResource(Res.string.send_a_photo), tint = WeColors.ChatMeta)
                     }
                     DropdownMenu(expanded = attachOpen, onDismissRequest = { attachOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text("Take photo") },
+                            text = { Text(stringResource(Res.string.take_photo)) },
                             leadingIcon = { Icon(Icons.Filled.PhotoCamera, contentDescription = null) },
                             onClick = { attachOpen = false; onPickPhoto(PhotoSource.Camera) },
                         )
                         DropdownMenuItem(
-                            text = { Text("Choose from gallery") },
+                            text = { Text(stringResource(Res.string.choose_from_gallery)) },
                             leadingIcon = { Icon(Icons.Filled.PhotoLibrary, contentDescription = null) },
                             onClick = { attachOpen = false; onPickPhoto(PhotoSource.Gallery) },
                         )
@@ -605,7 +610,7 @@ private fun InputBar(
             enabled = canSend,
             modifier = Modifier.size(48.dp).clip(CircleShape).background(if (canSend) WeColors.Accent else WeColors.Muted),
         ) {
-            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = Color.White)
+            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(Res.string.send), tint = Color.White)
         }
     }
 }
@@ -634,20 +639,20 @@ private fun ChatPhoto(image: ImageLoad?, onOpen: (ByteArray) -> Unit, onRetry: (
                 val ratio = (bitmap.width.toFloat() / bitmap.height).coerceIn(0.6f, 1.8f)
                 Image(
                     bitmap = bitmap,
-                    contentDescription = "Photo. Tap to open",
+                    contentDescription = stringResource(Res.string.photo_tap_to_open),
                     contentScale = ContentScale.Crop,
                     modifier = frame.aspectRatio(ratio).combinedClickable(
                         role = Role.Button,
-                        onClickLabel = "Open photo",
+                        onClickLabel = stringResource(Res.string.open_photo),
                         onClick = { onOpen(image.jpeg) },
-                        onLongClickLabel = "Message options",
+                        onLongClickLabel = stringResource(Res.string.message_options),
                         onLongClick = onLongPress,
                     ),
                 )
             }
         }
-        ImageLoad.Failed -> PhotoPlaceholder(frame.clickable(onClickLabel = "Load photo again", role = Role.Button, onClick = onRetry)) {
-            Text("Photo didn't load · Tap to retry", color = WeColors.ChatMeta, fontSize = 13.sp)
+        ImageLoad.Failed -> PhotoPlaceholder(frame.clickable(onClickLabel = stringResource(Res.string.load_photo_again), role = Role.Button, onClick = onRetry)) {
+            Text(stringResource(Res.string.photo_didn_t_load_tap_to), color = WeColors.ChatMeta, fontSize = 13.sp)
         }
         else -> PhotoPlaceholder(frame) { CircularProgressIndicator(Modifier.size(24.dp), color = WeColors.Teal, strokeWidth = 2.dp) }
     }
@@ -664,13 +669,13 @@ private fun PendingPhoto(jpeg: ByteArray, onRemove: () -> Unit) {
     Surface(color = WeColors.Surface, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 6.dp)) {
         Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.06f))) {
-                if (bitmap != null) Image(bitmap, contentDescription = "Photo to send", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                if (bitmap != null) Image(bitmap, contentDescription = stringResource(Res.string.photo_to_send), contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                Text("Photo ready to send", color = WeColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text("Add a caption or tap send", color = WeColors.ChatMeta, fontSize = 12.sp)
+                Text(stringResource(Res.string.photo_ready_to_send), color = WeColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(Res.string.add_a_caption_or_tap_send), color = WeColors.ChatMeta, fontSize = 12.sp)
             }
-            IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, contentDescription = "Remove photo", tint = WeColors.ChatMeta) }
+            IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, contentDescription = stringResource(Res.string.remove_photo), tint = WeColors.ChatMeta) }
         }
     }
 }
@@ -681,16 +686,16 @@ private fun PhotoViewer(jpeg: ByteArray, onClose: () -> Unit) {
     val bitmap = rememberDecodedImage(jpeg)
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
-            Modifier.fillMaxSize().background(Color.Black).clickable(onClickLabel = "Close photo", onClick = onClose),
+            Modifier.fillMaxSize().background(Color.Black).clickable(onClickLabel = stringResource(Res.string.close_photo), onClick = onClose),
             contentAlignment = Alignment.Center,
         ) {
             if (bitmap != null) {
-                Image(bitmap, contentDescription = "Photo", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                Image(bitmap, contentDescription = stringResource(Res.string.photo), contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
             } else {
                 CircularProgressIndicator(color = Color.White)
             }
             IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)) {
-                Icon(Icons.Filled.Close, contentDescription = "Close photo", tint = Color.White)
+                Icon(Icons.Filled.Close, contentDescription = stringResource(Res.string.close_photo), tint = Color.White)
             }
         }
     }

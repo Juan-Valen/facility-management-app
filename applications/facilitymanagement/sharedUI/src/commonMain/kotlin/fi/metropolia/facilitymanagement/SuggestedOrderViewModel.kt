@@ -1,5 +1,6 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import fi.metropolia.facilitymanagement.data.Permissions
@@ -22,7 +23,7 @@ data class SuggestedOrderUiState(
     val receiving: Boolean = false,
     /** Product whose minimum is being edited. */
     val editingMinFor: String? = null,
-    val error: String? = null,
+    val error: UiText? = null,
     val permissions: Permissions = Permissions.Cleaner,
 ) {
     val canManage: Boolean get() = permissions.addProducts
@@ -62,7 +63,7 @@ class SuggestedOrderViewModel(
                         )
                     }
                 }
-                .onFailure { e -> _uiState.update { it.copy(isLoading = false, loaded = true, error = e.message ?: "Couldn't load low stock") } }
+                .onFailure { e -> _uiState.update { it.copy(isLoading = false, loaded = true, error = e.messageOr(text(Res.string.couldn_t_load_low_stock))) } }
         }
     }
 
@@ -97,12 +98,12 @@ class SuggestedOrderViewModel(
         viewModelScope.launch {
             repository.receiveRestock(items)
                 .onSuccess { r ->
-                    messages.show("Delivery received: ${r.totalQuantity} items added to stock")
+                    messages.show(text(Res.string.delivery_received_x_items_added_to, r.totalQuantity))
                     _uiState.update { it.copy(receiving = false, lines = emptyList()) }
                     load()
                 }
                 .onFailure { e ->
-                    messages.show("Couldn't save the delivery: ${e.message ?: "try again"}")
+                    messages.show(text(Res.string.couldn_t_save_the_delivery_x, reason(e)))
                     _uiState.update { it.copy(receiving = false) }
                 }
         }
@@ -116,10 +117,10 @@ class SuggestedOrderViewModel(
         viewModelScope.launch {
             repository.setMinStock(productId, minStock)
                 .onSuccess { p ->
-                    messages.show("${p.name}: low stock below ${p.minStock}")
+                    messages.show(text(Res.string.x_low_stock_below_x, p.name, p.minStock))
                     load()
                 }
-                .onFailure { e -> messages.show("Couldn't change the minimum: ${e.message ?: "try again"}") }
+                .onFailure { e -> messages.show(text(Res.string.couldn_t_change_the_minimum_x, reason(e))) }
         }
     }
 

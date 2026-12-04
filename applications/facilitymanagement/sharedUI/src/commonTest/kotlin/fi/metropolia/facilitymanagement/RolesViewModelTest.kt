@@ -1,5 +1,6 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
 import fi.metropolia.facilitymanagement.data.Me
 import fi.metropolia.facilitymanagement.data.Permissions
 import fi.metropolia.facilitymanagement.data.Role
@@ -76,7 +77,7 @@ class RolesViewModelTest {
         val p = cleaner.uiState.value.products.first { it.stock > 3 }
         cleaner.addToCart(p)
         cleaner.checkout()
-        assertTrue(bus.last!!.contains("sent for approval"), bus.last)
+        assertEquals("order_sent_for_approval_x_x", bus.lastKey)
         assertTrue(cleaner.uiState.value.orders.first().isPending)
         assertTrue(cleaner.uiState.value.pendingOrders.isEmpty()) // cleaners don't see the approval list
         cleaner.approveOrder(cleaner.uiState.value.orders.first().id)
@@ -101,7 +102,7 @@ class RolesViewModelTest {
         manager.rejectOrder(manager.uiState.value.pendingOrders.first().id)
         assertTrue(manager.uiState.value.pendingOrders.isEmpty())
         assertEquals(p.stock, manager.uiState.value.products.first { it.id == p.id }.stock)
-        assertTrue(bus.last!!.contains("rejected"), bus.last)
+        assertEquals("order_x_rejected_stock_returned", bus.lastKey)
     }
 
     @Test
@@ -113,7 +114,7 @@ class RolesViewModelTest {
         val bus = MessageBus()
         val stale = SuppliesViewModel(repo, bus, searchDebounceMs = 0, permissions = MutableStateFlow(Permissions.Manager))
         stale.approveOrder(cleaner.uiState.value.orders.first().id)
-        assertTrue(bus.last!!.startsWith("Couldn't update the order"), bus.last)
+        assertEquals("couldn_t_update_the_order_x", bus.lastKey)
     }
 
     @Test

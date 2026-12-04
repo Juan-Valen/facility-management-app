@@ -1,5 +1,7 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -157,7 +159,7 @@ fun App(onSignOut: (() -> Unit)? = null) {
         AppGraph.messages.messages.collect { msg ->
             AppGraph.messages.markShown()
             snackbar.currentSnackbarData?.dismiss()
-            snackbar.showSnackbar(msg)
+            snackbar.showSnackbar(msg.resolve())
         }
     }
 
@@ -215,7 +217,7 @@ fun App(onSignOut: (() -> Unit)? = null) {
                                     Icon(tab.icon, contentDescription = null, modifier = Modifier.size(23.dp))
                                 }
                             },
-                            label = { Text(tab.title, fontSize = 12.sp) },
+                            label = { Text(stringResource(tab.title), fontSize = 12.sp) },
                             alwaysShowLabel = true,
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = WeColors.Navy,

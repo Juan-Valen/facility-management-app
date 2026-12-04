@@ -1,5 +1,6 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -30,11 +31,11 @@ data class ChecklistUiState(
     val newTaskTitle: String = "",
     /** Photo proof being viewed (decoded by the screen). */
     val viewingPhoto: ByteArray? = null,
-    val error: String? = null,
+    val error: UiText? = null,
 ) {
     val tasks: List<AreaTask> get() = checklist?.tasks.orEmpty()
     val percent: Int get() = checklist?.percent ?: 0
-    val progressText: String get() = checklist?.let { "${it.done} of ${it.total} done" } ?: ""
+    val progressText: UiText? get() = checklist?.let { text(Res.string.x_of_x_done, it.done, it.total) }
     /** Cleaners undo only their own ticks; managers any. */
     fun canUntick(task: AreaTask): Boolean = task.done && (task.mine || canEdit)
 }
@@ -80,7 +81,7 @@ class ChecklistViewModel(
         loadJob = viewModelScope.launch {
             repository.getChecklist(area, s.date)
                 .onSuccess { list -> apply(list) }
-                .onFailure { e -> _uiState.update { it.copy(error = e.message ?: "Couldn't load the checklist") } }
+                .onFailure { e -> _uiState.update { it.copy(error = e.messageOr(text(Res.string.couldn_t_load_the_checklist))) } }
             _uiState.update { it.copy(isLoading = false) }
         }
     }
@@ -95,7 +96,7 @@ class ChecklistViewModel(
         if (task.id in s.busyTaskIds) return
         if (task.done) {
             if (!s.canUntick(task)) {
-                messages.show("${task.doneBy ?: "Someone"} did this; ask them or a manager to undo it")
+                messages.show(text(Res.string.someone_did_this_x, task.doneBy ?: text(Res.string.someone)))
                 return
             }
             run(task.id, optimistic = task.copy(done = false, doneBy = null, mine = false)) { repository.untickTask(task.id, s.date) }
@@ -121,7 +122,7 @@ class ChecklistViewModel(
         viewModelScope.launch {
             repository.downloadTaskPhoto(id)
                 .onSuccess { bytes -> _uiState.update { it.copy(viewingPhoto = bytes) } }
-                .onFailure { messages.show("Couldn't load the photo") }
+                .onFailure { messages.show(text(Res.string.couldn_t_load_the_photo)) }
         }
     }
 
@@ -141,7 +142,7 @@ class ChecklistViewModel(
                 .onSuccess { list -> apply(list) }
                 .onFailure { e ->
                     _uiState.update { it.copy(checklist = before) }
-                    messages.show("Couldn't save: ${e.message ?: "try again"}")
+                    messages.show(text(Res.string.couldn_t_save_x, reason(e)))
                 }
             _uiState.update { it.copy(busyTaskIds = it.busyTaskIds - taskId) }
         }
@@ -161,7 +162,7 @@ class ChecklistViewModel(
                     _uiState.update { it.copy(newTaskTitle = "") }
                     if (list.date == _uiState.value.date) apply(list) else load()
                 }
-                .onFailure { messages.show("Couldn't add the task: ${it.message ?: "try again"}") }
+                .onFailure { messages.show(text(Res.string.couldn_t_add_the_task_x, reason(it))) }
         }
     }
 
@@ -170,7 +171,7 @@ class ChecklistViewModel(
         viewModelScope.launch {
             repository.removeAreaTask(task.id)
                 .onSuccess { load() }
-                .onFailure { messages.show("Couldn't remove the task: ${it.message ?: "try again"}") }
+                .onFailure { messages.show(text(Res.string.couldn_t_remove_the_task_x, reason(it))) }
         }
     }
 }

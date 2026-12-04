@@ -1,5 +1,7 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,10 +44,10 @@ import androidx.compose.ui.unit.sp
 import fi.metropolia.facilitymanagement.data.settings.ThemeMode
 
 private val ThemeMode.label: String
-    get() = when (this) {
-        ThemeMode.System -> "Follow system"
-        ThemeMode.Light -> "Light"
-        ThemeMode.Dark -> "Dark"
+    @Composable get() = when (this) {
+        ThemeMode.System -> stringResource(Res.string.follow_system)
+        ThemeMode.Light -> stringResource(Res.string.light)
+        ThemeMode.Dark -> stringResource(Res.string.dark)
     }
 
 @Composable
@@ -54,22 +56,22 @@ internal fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, onSignOut
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = ScreenSpacing) {
         item(key = "title") {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = WeColors.Ink) }
-                Text("Settings", color = WeColors.Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.semantics { heading() })
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.back), tint = WeColors.Ink) }
+                Text(stringResource(Res.string.settings), color = WeColors.Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.semantics { heading() })
             }
         }
         item(key = "account") {
-            Section("Account") {
-                Text(state.userName.ifBlank { "Signed in" }, color = WeColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            Section(stringResource(Res.string.account)) {
+                Text(state.userName.ifBlank { stringResource(Res.string.signed_in) }, color = WeColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                 if (state.userRole.isNotBlank()) Text(state.userRole, color = WeColors.Muted, fontSize = 13.sp)
                 if (onSignOut != null) {
                     Spacer(Modifier.size(8.dp))
-                    OutlinedButton(onClick = onSignOut, modifier = Modifier.heightIn(min = 48.dp)) { Text("Sign out", color = WeColors.RedFg) }
+                    OutlinedButton(onClick = onSignOut, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.sign_out), color = WeColors.RedFg) }
                 }
             }
         }
         item(key = "theme") {
-            Section("Theme") {
+            Section(stringResource(Res.string.theme)) {
                 Column(Modifier.selectableGroup()) {
                     ThemeMode.entries.forEach { mode ->
                         Row(
@@ -86,36 +88,36 @@ internal fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, onSignOut
             }
         }
         item(key = "server") {
-            Section("Server") {
+            Section(stringResource(Res.string.server)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val (text, color) = when (state.serverStatus) {
-                        ServerStatus.Checking -> "Checking…" to WeColors.Muted
-                        ServerStatus.Online -> "Online" to WeColors.GreenFg
-                        ServerStatus.Offline -> "Can't reach the server" to WeColors.RedFg
+                        ServerStatus.Checking -> stringResource(Res.string.checking) to WeColors.Muted
+                        ServerStatus.Online -> stringResource(Res.string.online) to WeColors.GreenFg
+                        ServerStatus.Offline -> stringResource(Res.string.can_t_reach_the_server) to WeColors.RedFg
                     }
                     Icon(Icons.Filled.Circle, contentDescription = null, tint = color, modifier = Modifier.size(10.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(text, color = color, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    TextButton(onClick = vm::checkServer, modifier = Modifier.heightIn(min = 48.dp)) { Text("Check again") }
+                    TextButton(onClick = vm::checkServer, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.check_again)) }
                 }
                 Text(state.serverUrl, color = WeColors.Muted, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
             }
         }
         if (state.developerOptions) item(key = "dev") {
-            Section("Developer options (debug build)") {
-                Text("Server on this Wi-Fi, for a real phone: the computer's address and port.", color = WeColors.Muted, fontSize = 12.sp)
+            Section(stringResource(Res.string.developer_options_debug_build)) {
+                Text(stringResource(Res.string.server_on_this_wi_fi_for), color = WeColors.Muted, fontSize = 12.sp)
                 Spacer(Modifier.size(6.dp))
                 OutlinedTextField(
                     value = state.serverUrlDraft, onValueChange = vm::onServerUrlDraftChange, singleLine = true,
-                    label = { Text("Server address") }, placeholder = { Text("192.168.1.20:8080") },
+                    label = { Text(stringResource(Res.string.server_address)) }, placeholder = { Text("192.168.1.20:8080") },
                     isError = state.serverUrlError != null,
-                    supportingText = state.serverUrlError?.let { { Text(it) } },
+                    supportingText = state.serverUrlError?.let { { Text(it.asString()) } },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = vm::saveServerUrl, colors = ButtonDefaults.buttonColors(containerColor = WeColors.Accent, contentColor = WeColors.OnAccent),
-                        modifier = Modifier.heightIn(min = 48.dp)) { Text("Save") }
-                    TextButton(onClick = vm::resetServerUrl, modifier = Modifier.heightIn(min = 48.dp)) { Text("Use default") }
+                        modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.save)) }
+                    TextButton(onClick = vm::resetServerUrl, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.use_default)) }
                 }
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -123,16 +125,16 @@ internal fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, onSignOut
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Demo data", color = WeColors.Ink, fontSize = 15.sp)
-                        Text("Show the app without a server", color = WeColors.Muted, fontSize = 12.sp)
+                        Text(stringResource(Res.string.demo_data), color = WeColors.Ink, fontSize = 15.sp)
+                        Text(stringResource(Res.string.show_the_app_without_a_server), color = WeColors.Muted, fontSize = 12.sp)
                     }
                     Switch(checked = state.demoData, onCheckedChange = null)
                 }
-                if (state.restartNeeded) Text("Close and reopen the app to apply.", color = WeColors.BlueFg, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                if (state.restartNeeded) Text(stringResource(Res.string.close_and_reopen_the_app_to), color = WeColors.BlueFg, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
         }
         item(key = "about") {
-            Section("About") { Text("WeClean ${state.appVersion}", color = WeColors.Ink) }
+            Section(stringResource(Res.string.about)) { Text(stringResource(Res.string.weclean_x, state.appVersion), color = WeColors.Ink) }
         }
     }
 }

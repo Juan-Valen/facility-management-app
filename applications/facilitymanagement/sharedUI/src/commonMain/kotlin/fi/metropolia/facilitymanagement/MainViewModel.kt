@@ -1,5 +1,7 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
+import org.jetbrains.compose.resources.StringResource
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -7,8 +9,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-enum class MainTab(val title: String) {
-    Areas("Areas"), Supplies("Supplies"), Keys("Keys"), Shifts("Shifts"), Chats("Chats")
+enum class MainTab(val title: StringResource) {
+    Areas(Res.string.tab_areas), Supplies(Res.string.tab_supplies), Keys(Res.string.tab_keys), Shifts(Res.string.tab_shifts), Chats(Res.string.tab_chats)
 }
 
 @Immutable

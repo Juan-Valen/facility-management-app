@@ -1,5 +1,7 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -50,21 +52,21 @@ internal fun DashboardScreen(
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = WeColors.Ink) }
-            Text("Dashboard", color = WeColors.Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp,
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.back), tint = WeColors.Ink) }
+            Text(stringResource(Res.string.dashboard), color = WeColors.Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp,
                 modifier = Modifier.weight(1f).semantics { heading() })
             if (state.dashboard != null) {
-                TextButton(onClick = vm::toggleTables) { Text(if (state.showTables) "Charts" else "Tables", color = WeColors.Primary) }
+                TextButton(onClick = vm::toggleTables) { Text(if (state.showTables) stringResource(Res.string.charts) else stringResource(Res.string.tables), color = WeColors.Primary) }
             }
         }
         val d = state.dashboard
         when {
-            !state.canSee -> Note("The dashboard is for managers.")
+            !state.canSee -> Note(stringResource(Res.string.the_dashboard_is_for_managers))
             d == null && state.error != null -> Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(state.error ?: "", color = WeColors.Ink)
-                TextButton(onClick = vm::load) { Text("Try again", color = WeColors.Primary) }
+                Text(state.error?.asString().orEmpty(), color = WeColors.Ink)
+                TextButton(onClick = vm::load) { Text(stringResource(Res.string.try_again), color = WeColors.Primary) }
             }
-            d == null -> Note("Loading…")
+            d == null -> Note(stringResource(Res.string.loading))
             else -> DashboardContent(d, state, onOpenSuggestedOrder, onOpenApprovals, onOpenKeys)
         }
     }
@@ -81,48 +83,49 @@ private fun DashboardContent(
     onOpenApprovals: () -> Unit,
     onOpenKeys: () -> Unit,
 ) {
+    val dateLabels = rememberDateLabels()
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         // KPI tiles: a headline number is a tile, not a chart.
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatTile("Tasks today", "${d.tasks.doneToday} / ${d.tasks.totalToday}", "${state.tasksPercent}% done", Modifier.weight(1f).fillMaxHeight()) {
+            StatTile(stringResource(Res.string.tasks_today), "${d.tasks.doneToday} / ${d.tasks.totalToday}", stringResource(Res.string.x_done, state.tasksPercent), Modifier.weight(1f).fillMaxHeight()) {
                 LinearProgressIndicator(progress = { state.tasksPercent / 100f }, color = WeColors.Chart, trackColor = WeColors.Border,
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             }
-            StatTile("Keys out", "${d.keys.out} / ${d.keys.total}", null, Modifier.weight(1f).fillMaxHeight(), onClick = onOpenKeys) {
-                if (d.keys.overdue > 0) StatusLine("${d.keys.overdue} overdue") else SubLine("None overdue")
+            StatTile(stringResource(Res.string.keys_out_2), "${d.keys.out} / ${d.keys.total}", null, Modifier.weight(1f).fillMaxHeight(), onClick = onOpenKeys) {
+                if (d.keys.overdue > 0) StatusLine(stringResource(Res.string.x_overdue, d.keys.overdue)) else SubLine(stringResource(Res.string.none_overdue))
             }
         }
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatTile("Low stock", "${d.stock.low + d.stock.out}", null, Modifier.weight(1f).fillMaxHeight(), onClick = onOpenSuggestedOrder) {
-                if (d.stock.out > 0) StatusLine("${d.stock.out} out of stock") else SubLine("Suggested order")
+            StatTile(stringResource(Res.string.low_stock), "${d.stock.low + d.stock.out}", null, Modifier.weight(1f).fillMaxHeight(), onClick = onOpenSuggestedOrder) {
+                if (d.stock.out > 0) StatusLine(stringResource(Res.string.x_out_of_stock, d.stock.out)) else SubLine(stringResource(Res.string.suggested_order))
             }
-            StatTile("To approve", "${d.pendingOrders}", if (d.pendingOrders == 1) "order" else "orders", Modifier.weight(1f).fillMaxHeight(), onClick = onOpenApprovals)
+            StatTile(stringResource(Res.string.to_approve), "${d.pendingOrders}", if (d.pendingOrders == 1) "order" else "orders", Modifier.weight(1f).fillMaxHeight(), onClick = onOpenApprovals)
         }
 
-        Section("Checklist tasks done – last 7 days", "${d.tasks.doneWeek} this week") {
-            if (state.showTables) ValueTable(d.tasks.days.map { Dates.weekdayShort(it.date) + " " + it.date.drop(5) to "${it.value}" })
-            else DayBarChart(d.tasks.days, "tasks", "Checklist tasks done, last 7 days")
+        Section(stringResource(Res.string.checklist_tasks_done_last_7_days), stringResource(Res.string.x_this_week, d.tasks.doneWeek)) {
+            if (state.showTables) ValueTable(d.tasks.days.map { dateLabels.weekday(it.date) + " " + it.date.drop(5) to "${it.value}" })
+            else DayBarChart(d.tasks.days, "tasks", stringResource(Res.string.checklist_tasks_done_last_7_days_2))
         }
-        Section("Supplies taken – last 7 days", "${d.supplies.usedWeek} items · ${d.supplies.deliveredWeek} delivered") {
-            if (state.showTables) ValueTable(d.supplies.days.map { Dates.weekdayShort(it.date) + " " + it.date.drop(5) to "${it.value}" })
-            else DayBarChart(d.supplies.days, "items", "Supplies taken, last 7 days")
+        Section(stringResource(Res.string.supplies_taken_last_7_days), stringResource(Res.string.x_items_x_delivered, d.supplies.usedWeek, d.supplies.deliveredWeek)) {
+            if (state.showTables) ValueTable(d.supplies.days.map { dateLabels.weekday(it.date) + " " + it.date.drop(5) to "${it.value}" })
+            else DayBarChart(d.supplies.days, "items", stringResource(Res.string.supplies_taken_last_7_days_2))
         }
-        Section("Most used this week", null) {
+        Section(stringResource(Res.string.most_used_this_week), null) {
             when {
-                d.supplies.top.isEmpty() -> Text("No supplies taken this week.", color = WeColors.Muted, fontSize = 13.sp)
+                d.supplies.top.isEmpty() -> Text(stringResource(Res.string.no_supplies_taken_this_week), color = WeColors.Muted, fontSize = 13.sp)
                 state.showTables -> ValueTable(d.supplies.top.map { it.name to "${it.quantity}" })
                 else -> RankedBars(d.supplies.top, "items")
             }
         }
-        Section("Lowest stock", null) {
-            if (d.stock.items.isEmpty()) Text("Everything is above its minimum.", color = WeColors.Muted, fontSize = 13.sp)
+        Section(stringResource(Res.string.lowest_stock), null) {
+            if (d.stock.items.isEmpty()) Text(stringResource(Res.string.everything_is_above_its_minimum), color = WeColors.Muted, fontSize = 13.sp)
             else {
-                ValueTable(d.stock.items.map { it.name to (if (it.stock <= 0) "Out" else "${it.stock} / min ${it.minStock}") })
+                ValueTable(d.stock.items.map { it.name to (if (it.stock <= 0) stringResource(Res.string.out) else stringResource(Res.string.x_min_x, it.stock, it.minStock)) })
                 TextButton(onClick = onOpenSuggestedOrder, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("Open suggested order", color = WeColors.Primary)
+                    Text(stringResource(Res.string.open_suggested_order), color = WeColors.Primary)
                 }
             }
         }

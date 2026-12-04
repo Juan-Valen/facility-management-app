@@ -1,5 +1,7 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -37,10 +39,12 @@ internal actual fun rememberPhotoPicker(onPhoto: (ByteArray) -> Unit, onError: (
     val picker = LocalPhotoPicker.current
     val deliver by rememberUpdatedState(onPhoto)
     val fail by rememberUpdatedState(onError)
-    return remember(picker) {
+    val unavailable = stringResource(Res.string.photos_not_available)
+    val openFailed = stringResource(Res.string.couldn_t_open_that_photo)
+    return remember(picker, unavailable, openFailed) {
         { source: PhotoSource ->
-            if (picker == null) fail("Photos are not available")
-            else picker.pick(source == PhotoSource.Camera, PhotoReply({ deliver(it) }, { fail("Couldn't open that photo") }))
+            if (picker == null) fail(unavailable)
+            else picker.pick(source == PhotoSource.Camera, PhotoReply({ deliver(it) }, { fail(openFailed) }))
         }
     }
 }

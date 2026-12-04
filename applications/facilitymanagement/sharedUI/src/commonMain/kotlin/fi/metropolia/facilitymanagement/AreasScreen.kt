@@ -1,5 +1,7 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -60,11 +62,11 @@ internal fun AreasScreen(vm: AreasViewModel, onOpenChecklist: (Area) -> Unit = {
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = ScreenSpacing) {
         item(key = "search", contentType = "search") {
-            SearchBar<Nothing>(query = state.query, onQueryChange = vm::onQueryChange, placeholder = "Search area, zone or chemical")
+            SearchBar<Nothing>(query = state.query, onQueryChange = vm::onQueryChange, placeholder = stringResource(Res.string.search_area_zone_or_chemical))
         }
         state.stats?.let { stats -> item(key = "stats", contentType = "stats") { StatsRow(stats) } }
         if (areas.isEmpty()) {
-            item(key = "empty", contentType = "empty") { EmptyState(if (state.isLoading) "Loading…" else "No areas found") }
+            item(key = "empty", contentType = "empty") { EmptyState(if (state.isLoading) stringResource(Res.string.loading) else stringResource(Res.string.no_areas_found)) }
         }
         items(areas, key = { it.id }, contentType = { "area" }) { area ->
             AreaCard(
@@ -84,9 +86,9 @@ internal fun AreasScreen(vm: AreasViewModel, onOpenChecklist: (Area) -> Unit = {
 @Composable
 private fun StatsRow(stats: AreaStats) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StatTile(Icons.Filled.Apartment, "${stats.activeZones}", "Active Zones", Modifier.weight(1f))
-        StatTile(Icons.Filled.Sanitizer, "${stats.chemicals}", "Chemicals", Modifier.weight(1f))
-        StatTile(Icons.Filled.VpnKey, "${stats.keysOut}", "Keys Out", Modifier.weight(1f))
+        StatTile(Icons.Filled.Apartment, "${stats.activeZones}", stringResource(Res.string.active_zones), Modifier.weight(1f))
+        StatTile(Icons.Filled.Sanitizer, "${stats.chemicals}", stringResource(Res.string.chemicals), Modifier.weight(1f))
+        StatTile(Icons.Filled.VpnKey, "${stats.keysOut}", stringResource(Res.string.keys_out), Modifier.weight(1f))
     }
 }
 
@@ -121,14 +123,14 @@ private fun AreaCard(
                 Spacer(Modifier.width(6.dp))
                 Text(area.zone, color = WeColors.Ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
-                StatusChip(if (audited) "Audited just now" else area.lastCleaned, WeColors.ChipBlue, WeColors.Navy, Icons.Outlined.CheckCircle)
+                StatusChip(if (audited) stringResource(Res.string.audited_just_now) else area.lastCleaned, WeColors.ChipBlue, WeColors.Navy, Icons.Outlined.CheckCircle)
             }
             Spacer(Modifier.height(8.dp))
             Text(area.name, color = WeColors.Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Spacer(Modifier.height(12.dp))
 
             if (area.chemicals.isNotEmpty()) {
-                Section(Icons.Filled.Science, "ASSIGNED CHEMICAL INVENTORY (${area.chemicals.size})") {
+                Section(Icons.Filled.Science, stringResource(Res.string.assigned_chemical_inventory_x, area.chemicals.size)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         area.chemicals.forEach { chem ->
                             Row(
@@ -149,10 +151,10 @@ private fun AreaCard(
                 val present = area.keyRings.count { it.present }
                 val allPresent = present == area.keyRings.size
                 Section(
-                    Icons.Filled.VpnKey, "SECURED KEY RINGS",
+                    Icons.Filled.VpnKey, stringResource(Res.string.secured_key_rings),
                     trailing = {
                         Text(
-                            "$present / ${area.keyRings.size} Present", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            stringResource(Res.string.x_x_present, present, area.keyRings.size), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                             color = if (allPresent) WeColors.Navy else WeColors.RedFg
                         )
                     }
@@ -179,7 +181,7 @@ private fun AreaCard(
                 Icon(Icons.Outlined.Checklist, contentDescription = null, tint = WeColors.Navy, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    if (area.tasksTotal > 0) "Checklist • ${area.tasksDone} / ${area.tasksTotal} done today" else "Checklist",
+                    if (area.tasksTotal > 0) stringResource(Res.string.checklist_x_x_done_today, area.tasksDone, area.tasksTotal) else stringResource(Res.string.checklist),
                     color = WeColors.Navy, fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -193,7 +195,7 @@ private fun AreaCard(
             ) {
                 Icon(Icons.Filled.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(if (audited) "Audit Logged" else "Log Custodial Audit", fontWeight = FontWeight.SemiBold)
+                Text(if (audited) stringResource(Res.string.audit_logged) else stringResource(Res.string.log_custodial_audit), fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -231,7 +233,7 @@ private fun KeyRingRow(ring: KeyRing, verified: Boolean, busy: Boolean, onNfcChe
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(ring.name, color = WeColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            Text(if (ring.present) ring.info else "Missing • ${ring.info}", color = if (ring.present) WeColors.Muted else WeColors.RedFg, fontSize = 11.sp)
+            Text(if (ring.present) ring.info else stringResource(Res.string.missing_x, ring.info), color = if (ring.present) WeColors.Muted else WeColors.RedFg, fontSize = 11.sp)
         }
         when (ring.kind) {
             KeyKind.NfcRing -> Button(
@@ -252,10 +254,10 @@ private fun KeyRingRow(ring: KeyRing, verified: Boolean, busy: Boolean, onNfcChe
                     Icon(Icons.Filled.Nfc, contentDescription = null, modifier = Modifier.size(14.dp))
                 }
                 Spacer(Modifier.width(4.dp))
-                Text(if (verified) "Verified" else "NFC Check", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (verified) stringResource(Res.string.verified) else stringResource(Res.string.nfc_check), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
             KeyKind.VaultMaster -> Text(
-                "Locked", color = WeColors.Ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                stringResource(Res.string.locked), color = WeColors.Ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(WeColors.NeutralChip).padding(horizontal = 8.dp, vertical = 4.dp)
             )
         }

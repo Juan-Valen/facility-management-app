@@ -1,5 +1,6 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -33,7 +34,7 @@ data class SettingsUiState(
     val demoData: Boolean = false,
     /** A developer option changed: it applies after the app restarts. */
     val restartNeeded: Boolean = false,
-    val serverUrlError: String? = null,
+    val serverUrlError: UiText? = null,
 )
 
 class SettingsViewModel(
@@ -86,7 +87,7 @@ class SettingsViewModel(
         if (!_uiState.value.developerOptions) return
         val url = AppSettings.normalizeServerUrl(_uiState.value.serverUrlDraft)
         if (url == null) {
-            _uiState.update { it.copy(serverUrlError = "Enter an address like 192.168.1.20:8080") }
+            _uiState.update { it.copy(serverUrlError = text(Res.string.enter_an_address_like_192_168)) }
             return
         }
         settings.serverUrl = url

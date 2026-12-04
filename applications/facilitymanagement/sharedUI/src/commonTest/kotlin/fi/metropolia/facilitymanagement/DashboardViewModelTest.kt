@@ -62,7 +62,7 @@ class DashboardViewModelTest {
         }
         val vm = DashboardViewModel(repo, MutableStateFlow(Permissions.Manager))
         vm.load()
-        assertEquals("boom", vm.uiState.value.error)
+        assertEquals(UiText.Raw("boom"), vm.uiState.value.error)
         fail = false
         vm.load()
         assertNull(vm.uiState.value.error)

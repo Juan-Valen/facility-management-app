@@ -1,5 +1,7 @@
 package fi.metropolia.facilitymanagement
 
+import org.jetbrains.compose.resources.StringResource
+import fi.metropolia.facilitymanagement.resources.*
 import fi.metropolia.facilitymanagement.data.KeyHistoryEntry
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
@@ -12,7 +14,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class KeyFilter(val label: String) { All("All keys"), Available("Available"), CheckedOut("Checked out"), Overdue("Overdue") }
+enum class KeyFilter(val label: StringResource) {
+    All(Res.string.key_filter_all), Available(Res.string.key_filter_available), CheckedOut(Res.string.key_filter_checked_out),
+    Overdue(Res.string.key_filter_overdue),
+}
 
 /** The history sheet of one key set (part 10). */
 data class KeyHistoryState(
@@ -20,7 +25,7 @@ data class KeyHistoryState(
     val keyName: String,
     val entries: List<KeyHistoryEntry> = emptyList(),
     val isLoading: Boolean = true,
-    val error: String? = null,
+    val error: UiText? = null,
 )
 
 @Immutable
@@ -70,7 +75,7 @@ class KeysViewModel(
             _uiState.update { it.copy(isLoading = true) }
             repository.getKeys()
                 .onSuccess { list -> _uiState.update { it.copy(keys = list) } }
-                .onFailure { messages.show("Couldn't load keys") }
+                .onFailure { messages.show(text(Res.string.couldn_t_load_keys)) }
             _uiState.update { it.copy(isLoading = false) }
         }
     }
@@ -82,17 +87,17 @@ class KeysViewModel(
             _uiState.update { s ->
                 if (s.history?.keyId != key.id) s // closed or another key opened meanwhile
                 else s.copy(history = s.history.copy(entries = r.getOrDefault(emptyList()), isLoading = false,
-                    error = r.exceptionOrNull()?.let { it.message ?: "Couldn't load the history" }))
+                    error = r.exceptionOrNull()?.let { it.messageOr(text(Res.string.couldn_t_load_the_history)) }))
             }
         }
     }
 
     fun closeHistory() = _uiState.update { it.copy(history = null) }
 
-    fun checkout(key: KeyItem) = mutate(key, "Checked out ${key.name}") { repository.checkoutKey(key.id) }
-    fun returnKey(key: KeyItem) = mutate(key, "Returned ${key.name}") { repository.returnKey(key.id) }
+    fun checkout(key: KeyItem) = mutate(key, text(Res.string.checked_out_x, key.name)) { repository.checkoutKey(key.id) }
+    fun returnKey(key: KeyItem) = mutate(key, text(Res.string.returned_x, key.name)) { repository.returnKey(key.id) }
 
-    private fun mutate(key: KeyItem, success: String, call: suspend () -> Result<KeyItem>) {
+    private fun mutate(key: KeyItem, success: UiText, call: suspend () -> Result<KeyItem>) {
         if (key.id in _uiState.value.busyIds) return
         viewModelScope.launch {
             _uiState.update { it.copy(busyIds = it.busyIds + key.id) }
@@ -101,7 +106,7 @@ class KeysViewModel(
                     _uiState.update { s -> s.copy(keys = s.keys.map { if (it.id == updated.id) updated else it }) }
                     messages.show(success)
                 }
-                .onFailure { messages.show(it.message ?: "Action failed") }
+                .onFailure { messages.show(it.messageOr(text(Res.string.action_failed))) }
             _uiState.update { it.copy(busyIds = it.busyIds - key.id) }
         }
     }

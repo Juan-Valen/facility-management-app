@@ -1,5 +1,7 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -33,7 +35,11 @@ import platform.posix.memcpy
 internal actual fun rememberNfcScanner(onTag: (String) -> Unit, onProblem: (String) -> Unit): () -> Unit {
     val deliver by rememberUpdatedState(onTag)
     val problem by rememberUpdatedState(onProblem)
+    val texts = NfcSheetTexts(
+        stringResource(Res.string.nfc_ios_hold_near), stringResource(Res.string.nfc_ios_unsupported_tag), stringResource(Res.string.nfc_ios_read),
+    )
     val reader = remember { IosNfcReader() }
+    reader.texts = texts
     DisposableEffect(reader) { onDispose { reader.stop() } }
     return remember(reader) {
         {
@@ -49,12 +55,13 @@ internal actual fun rememberOpenNfcSettings(): (() -> Unit)? = null
 private class IosNfcReader {
     private var session: NFCTagReaderSession? = null
     private var delegate: TagDelegate? = null // CoreNFC keeps the delegate weakly
+    var texts = NfcSheetTexts()
 
     fun start(onTag: (String) -> Unit, onProblem: (String) -> Unit) {
         stop()
-        val d = TagDelegate(onTag, onProblem)
+        val d = TagDelegate(onTag, onProblem, texts)
         val s = NFCTagReaderSession(pollingOption = NFCPollingISO14443 or NFCPollingISO15693, delegate = d, queue = null)
-        s.alertMessage = "Hold the top of your iPhone near the key ring tag."
+        s.alertMessage = texts.hold
         delegate = d
         session = s
         s.beginSession()
@@ -70,6 +77,7 @@ private class IosNfcReader {
 private class TagDelegate(
     private val onTag: (String) -> Unit,
     private val onProblem: (String) -> Unit,
+    private val texts: NfcSheetTexts,
 ) : NSObject(), NFCTagReaderSessionDelegateProtocol {
     private var done = false
 
@@ -95,17 +103,24 @@ private class TagDelegate(
             }
             val id = tag.asNFCMiFareTag()?.identifier ?: tag.asNFCISO15693Tag()?.identifier
             if (id == null || id.length.toInt() == 0) {
-                session.invalidateSessionWithErrorMessage("This tag type isn't supported.")
+                session.invalidateSessionWithErrorMessage(texts.unsupported)
                 return@connectToTag
             }
             done = true
-            session.alertMessage = "Key ring read."
+            session.alertMessage = texts.read
             session.invalidateSession()
             val uid = NfcTag.formatUid(id.toByteArray())
             onMain { onTag(uid) }
         }
     }
 }
+
+/** Texts on the system NFC sheet, in the user's language. */
+private data class NfcSheetTexts(
+    val hold: String = "Hold the top of your iPhone near the key ring tag.",
+    val unsupported: String = "This tag type isn't supported.",
+    val read: String = "Key ring read.",
+)
 
 private fun onMain(block: () -> Unit) = dispatch_async(dispatch_get_main_queue()) { block() }
 

@@ -1,5 +1,6 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -62,7 +63,7 @@ class AreasViewModel(
                 a.await() to s.await()
             }
             areas.onSuccess { list -> _uiState.update { it.copy(areas = list) } }
-                .onFailure { messages.show("Couldn't load areas") }
+                .onFailure { messages.show(text(Res.string.couldn_t_load_areas)) }
             stats.onSuccess { value -> _uiState.update { it.copy(stats = value) } }
             _uiState.update { it.copy(isLoading = false) }
         }
@@ -78,12 +79,12 @@ class AreasViewModel(
                 .onSuccess { res ->
                     if (res.verified) {
                         _uiState.update { it.copy(verifiedKeyRingIds = it.verifiedKeyRingIds + keyRingId) }
-                        messages.show("Key ring verified")
+                        messages.show(text(Res.string.key_ring_verified))
                     } else {
-                        messages.show("Key ring could not be verified")
+                        messages.show(text(Res.string.key_ring_could_not_be_verified))
                     }
                 }
-                .onFailure { messages.show("Verification failed") }
+                .onFailure { messages.show(text(Res.string.verification_failed)) }
             _uiState.update { it.copy(verifyingRingIds = it.verifyingRingIds - keyRingId) }
         }
     }
@@ -96,9 +97,9 @@ class AreasViewModel(
             repository.logAudit(areaId)
                 .onSuccess {
                     _uiState.update { it.copy(auditedAreaIds = it.auditedAreaIds + areaId) }
-                    messages.show("Custodial audit logged")
+                    messages.show(text(Res.string.custodial_audit_logged))
                 }
-                .onFailure { messages.show("Audit failed, try again") }
+                .onFailure { messages.show(text(Res.string.audit_failed_try_again)) }
             _uiState.update { it.copy(auditingAreaIds = it.auditingAreaIds - areaId) }
         }
     }

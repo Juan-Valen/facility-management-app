@@ -1,5 +1,8 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.stringArrayResource
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -66,20 +69,21 @@ import fi.metropolia.facilitymanagement.data.Shift
 import fi.metropolia.facilitymanagement.data.ShiftType
 import fi.metropolia.facilitymanagement.data.WeekDay
 
-private val WEEKDAY_INITIALS = listOf("M", "T", "W", "T", "F", "S", "S")
 
 /** Screen-reader label for a calendar day, e.g. "Thu, Nov 19, today, has shifts". */
-private fun dayDescription(date: String, isToday: Boolean, hasShifts: Boolean): String = buildString {
-    append(Dates.shortLabel(date))
-    if (isToday) append(", today")
-    append(if (hasShifts) ", has shifts" else ", no shifts")
-}
+@Composable
+private fun dayDescription(date: String, isToday: Boolean, hasShifts: Boolean): String = listOfNotNull(
+    localShortLabel(date),
+    if (isToday) stringResource(Res.string.day_today) else null,
+    stringResource(if (hasShifts) Res.string.day_has_shifts else Res.string.day_no_shifts),
+).joinToString(", ")
 
 @Composable
 internal fun ShiftsScreen(vm: ShiftsViewModel) {
     val state by vm.uiState.collectAsState()
-    val filterOptions = remember {
-        listOf(FilterOption<ShiftType>("All shifts", null)) + ShiftType.entries.map { FilterOption(it.name, it) }
+    val allShifts = stringResource(Res.string.all_shifts)
+    val filterOptions = remember(allShifts) {
+        listOf(FilterOption<ShiftType>(allShifts, null)) + ShiftType.entries.map { FilterOption(it.name, it) }
     }
     val shifts = state.visibleShifts
     var toDelete by remember { mutableStateOf<Shift?>(null) }
@@ -98,7 +102,7 @@ internal fun ShiftsScreen(vm: ShiftsViewModel) {
                 filterOptions = filterOptions,
                 selectedFilter = state.filter,
                 onFilterSelected = vm::setFilter,
-                placeholder = "Search shifts this week",
+                placeholder = stringResource(Res.string.search_shifts_this_week),
             )
         }
         item(key = "header", contentType = "header") {
@@ -114,7 +118,7 @@ internal fun ShiftsScreen(vm: ShiftsViewModel) {
         item(key = "calendar", contentType = "calendar") {
             if (state.monthView) {
                 MonthCalendar(
-                    title = state.monthTitle,
+                    title = rememberDateLabels().monthTitle(state.displayedMonth),
                     cells = state.monthCells,
                     selected = state.selectedDate,
                     today = state.today,
@@ -137,16 +141,16 @@ internal fun ShiftsScreen(vm: ShiftsViewModel) {
         }
         if (state.isSearching) {
             item(key = "search-label", contentType = "label") {
-                Text("${shifts.size} result(s) in week ${state.weekNumber}", color = WeColors.Muted, fontSize = 13.sp)
+                Text(stringResource(Res.string.x_result_s_in_week_x, shifts.size, state.weekNumber), color = WeColors.Muted, fontSize = 13.sp)
             }
         }
         if (shifts.isEmpty()) {
             item(key = "empty", contentType = "empty") {
                 EmptyState(
                     when {
-                        state.isLoading -> "Loading…"
-                        state.isSearching -> "No matching shifts this week"
-                        else -> "No shifts on ${Dates.shortLabel(state.selectedDate)}"
+                        state.isLoading -> stringResource(Res.string.loading)
+                        state.isSearching -> stringResource(Res.string.no_matching_shifts_this_week)
+                        else -> stringResource(Res.string.no_shifts_on_x, localShortLabel(state.selectedDate))
                     }
                 )
             }
@@ -158,7 +162,7 @@ internal fun ShiftsScreen(vm: ShiftsViewModel) {
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text("Plan shift on ${Dates.shortLabel(maxOf(state.selectedDate, state.today))}")
+                Text(stringResource(Res.string.plan_shift_on_x, localShortLabel(maxOf(state.selectedDate, state.today))))
             }
         }
         items(shifts, key = { it.id }, contentType = { "shift" }) { shift ->
@@ -176,10 +180,10 @@ internal fun ShiftsScreen(vm: ShiftsViewModel) {
     toDelete?.let { shift ->
         AlertDialog(
             onDismissRequest = { toDelete = null },
-            title = { Text("Delete shift?") },
-            text = { Text("${shift.title} • ${shift.employee} • ${Dates.shortLabel(shift.date)}") },
-            confirmButton = { TextButton(onClick = { vm.deleteShift(shift); toDelete = null }) { Text("Delete", color = WeColors.RedFg) } },
-            dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Cancel") } },
+            title = { Text(stringResource(Res.string.delete_shift)) },
+            text = { Text("${shift.title} • ${shift.employee} • ${localShortLabel(shift.date)}") },
+            confirmButton = { TextButton(onClick = { vm.deleteShift(shift); toDelete = null }) { Text(stringResource(Res.string.delete), color = WeColors.RedFg) } },
+            dismissButton = { TextButton(onClick = { toDelete = null }) { Text(stringResource(Res.string.cancel)) } },
         )
     }
 }
@@ -196,23 +200,23 @@ private fun DateHeader(
     Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Filled.CalendarToday, contentDescription = null, tint = WeColors.Primary, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
-        val label = if (selectedDate == today) "Today, ${Dates.monthLabel(selectedDate)} ${Dates.dayOfMonth(selectedDate)}"
-        else Dates.shortLabel(selectedDate)
+        val label = if (selectedDate == today) stringResource(Res.string.today_x_x, rememberDateLabels().month(selectedDate), Dates.dayOfMonth(selectedDate), Dates.fromEpochDay(Dates.epochOf(selectedDate)).month)
+        else localShortLabel(selectedDate)
         Text(label, color = WeColors.Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
         Spacer(Modifier.width(8.dp))
         Text(
-            "Week $weekNumber", color = WeColors.BlueFg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            stringResource(Res.string.week_x, weekNumber), color = WeColors.BlueFg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.clip(RoundedCornerShape(50)).background(WeColors.SoftBlue).padding(horizontal = 8.dp, vertical = 2.dp)
         )
         Spacer(Modifier.weight(1f))
         if (selectedDate != today) {
-            TextButton(onClick = onToday) { Text("Today", color = WeColors.Primary, fontSize = 13.sp) }
+            TextButton(onClick = onToday) { Text(stringResource(Res.string.today), color = WeColors.Primary, fontSize = 13.sp) }
         }
         Row(
             Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onToggleMonth).padding(horizontal = 4.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(if (monthView) "Week" else "Full Month", color = WeColors.Primary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text(if (monthView) stringResource(Res.string.week) else stringResource(Res.string.full_month), color = WeColors.Primary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             Icon(
                 if (monthView) Icons.Filled.KeyboardArrowUp else Icons.Filled.ChevronRight,
                 contentDescription = null, tint = WeColors.Primary, modifier = Modifier.size(18.dp)
@@ -232,14 +236,15 @@ private fun WeekStrip(
     onNext: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onPrev, modifier = Modifier.size(28.dp)) {
-            Icon(Icons.Filled.ChevronLeft, contentDescription = "Previous week", tint = WeColors.Muted)
+        IconButton(onClick = onPrev, modifier = Modifier.width(32.dp).height(48.dp)) {
+            Icon(Icons.Filled.ChevronLeft, contentDescription = stringResource(Res.string.previous_week), tint = WeColors.Muted)
         }
+        val dateLabels = rememberDateLabels()
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             days.forEach { day ->
                 DayCell(
                     date = day.date,
-                    label = day.label,
+                    label = dateLabels.weekday(day.date).uppercase(),
                     day = day.dayOfMonth,
                     isSelected = day.date == selected,
                     isToday = day.date == today,
@@ -249,8 +254,8 @@ private fun WeekStrip(
                 )
             }
         }
-        IconButton(onClick = onNext, modifier = Modifier.size(28.dp)) {
-            Icon(Icons.Filled.ChevronRight, contentDescription = "Next week", tint = WeColors.Muted)
+        IconButton(onClick = onNext, modifier = Modifier.width(32.dp).height(48.dp)) {
+            Icon(Icons.Filled.ChevronRight, contentDescription = stringResource(Res.string.next_week), tint = WeColors.Muted)
         }
     }
 }
@@ -271,6 +276,7 @@ private fun DayCell(
         isToday -> WeColors.Teal
         else -> WeColors.Border
     }
+    val description = dayDescription(date, isToday, hasShifts)
     Column(
         modifier
             .clip(RoundedCornerShape(12.dp))
@@ -278,7 +284,7 @@ private fun DayCell(
             .border(if (isToday && !isSelected) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(12.dp))
             .selectable(selected = isSelected, role = Role.Tab, onClick = onClick)
             .clearAndSetSemantics {
-                contentDescription = dayDescription(date, isToday, hasShifts)
+                contentDescription = description
                 selected = isSelected
                 role = Role.Tab
             }
@@ -318,15 +324,15 @@ private fun MonthCalendar(
     WeCard {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onPrev) { Icon(Icons.Filled.ChevronLeft, contentDescription = "Previous month", tint = WeColors.Ink) }
+                IconButton(onClick = onPrev) { Icon(Icons.Filled.ChevronLeft, contentDescription = stringResource(Res.string.previous_month), tint = WeColors.Ink) }
                 Text(
                     title, Modifier.weight(1f), color = WeColors.Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp,
                     textAlign = TextAlign.Center
                 )
-                IconButton(onClick = onNext) { Icon(Icons.Filled.ChevronRight, contentDescription = "Next month", tint = WeColors.Ink) }
+                IconButton(onClick = onNext) { Icon(Icons.Filled.ChevronRight, contentDescription = stringResource(Res.string.next_month), tint = WeColors.Ink) }
             }
             Row(Modifier.fillMaxWidth()) {
-                WEEKDAY_INITIALS.forEach {
+                stringArrayResource(Res.array.weekday_initials).forEach {
                     Text(it, Modifier.weight(1f), color = WeColors.Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
                 }
             }
@@ -354,6 +360,7 @@ private fun MonthCalendar(
 
 @Composable
 private fun MonthDay(cell: MonthCell, isSelected: Boolean, isToday: Boolean, hasShifts: Boolean, onClick: () -> Unit) {
+    val description = dayDescription(cell.date, isToday, hasShifts)
     Column(
         Modifier.fillMaxSize()
             .clip(CircleShape)
@@ -361,7 +368,7 @@ private fun MonthDay(cell: MonthCell, isSelected: Boolean, isToday: Boolean, has
             .then(if (isToday && !isSelected) Modifier.border(1.5.dp, WeColors.Teal, CircleShape) else Modifier)
             .selectable(selected = isSelected, role = Role.Tab, onClick = onClick)
             .clearAndSetSemantics {
-                contentDescription = dayDescription(cell.date, isToday, hasShifts)
+                contentDescription = description
                 selected = isSelected
                 role = Role.Tab
             },
@@ -384,7 +391,7 @@ private fun ShiftCard(shift: Shift, showDate: Boolean, expanded: Boolean, onTogg
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
                     if (showDate) {
-                        Text(Dates.shortLabel(shift.date), color = WeColors.Primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(localShortLabel(shift.date), color = WeColors.Primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                     Text(shift.title, color = WeColors.Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     Spacer(Modifier.height(2.dp))
@@ -394,7 +401,7 @@ private fun ShiftCard(shift: Shift, showDate: Boolean, expanded: Boolean, onTogg
                 Spacer(Modifier.width(6.dp))
                 Icon(
                     if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                    contentDescription = if (expanded) "Collapse" else "Expand",
+                    contentDescription = if (expanded) stringResource(Res.string.collapse) else stringResource(Res.string.expand),
                     tint = WeColors.Muted
                 )
             }
@@ -406,7 +413,7 @@ private fun ShiftCard(shift: Shift, showDate: Boolean, expanded: Boolean, onTogg
                     DetailRow(Icons.Filled.Place, shift.location)
                     if (shift.notes.isNotBlank()) Text(shift.notes, color = WeColors.Muted, fontSize = 13.sp)
                     if (onDelete != null) TextButton(onClick = onDelete, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("Delete shift", color = WeColors.RedFg)
+                        Text(stringResource(Res.string.delete_shift_2), color = WeColors.RedFg)
                     }
                 }
             }
@@ -425,7 +432,7 @@ private fun DetailRow(icon: ImageVector, text: String) {
 
 @Composable
 private fun ShiftTypeChip(type: ShiftType) = when (type) {
-    ShiftType.Normal -> StatusChip("Normal", WeColors.GreenBg, WeColors.GreenFg, bordered = true)
-    ShiftType.Training -> StatusChip("Training", WeColors.PurpleBg, WeColors.PurpleFg, bordered = true)
-    ShiftType.Hazardous -> StatusChip("Hazardous", WeColors.RedBg, WeColors.RedFg, bordered = true)
+    ShiftType.Normal -> StatusChip(stringResource(Res.string.normal), WeColors.GreenBg, WeColors.GreenFg, bordered = true)
+    ShiftType.Training -> StatusChip(stringResource(Res.string.training), WeColors.PurpleBg, WeColors.PurpleFg, bordered = true)
+    ShiftType.Hazardous -> StatusChip(stringResource(Res.string.hazardous), WeColors.RedBg, WeColors.RedFg, bordered = true)
 }

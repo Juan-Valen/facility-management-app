@@ -1,5 +1,7 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,13 +60,13 @@ internal fun SuggestedOrderScreen(vm: SuggestedOrderViewModel, onBack: () -> Uni
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to supplies", tint = WeColors.Ink)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.back_to_supplies), tint = WeColors.Ink)
             }
             Text(
-                "Suggested order", color = WeColors.Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp,
+                stringResource(Res.string.suggested_order), color = WeColors.Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp,
                 modifier = Modifier.weight(1f).semantics { heading() }
             )
-            if (state.lines.isNotEmpty()) TextButton(onClick = vm::resetQuantities) { Text("Reset", color = WeColors.Primary) }
+            if (state.lines.isNotEmpty()) TextButton(onClick = vm::resetQuantities) { Text(stringResource(Res.string.reset), color = WeColors.Primary) }
         }
 
         LazyColumn(
@@ -74,17 +76,16 @@ internal fun SuggestedOrderScreen(vm: SuggestedOrderViewModel, onBack: () -> Uni
         ) {
             item(key = "intro", contentType = "label") {
                 Text(
-                    "Products below their minimum stock. Quantities refill to twice the minimum — adjust them, order from the " +
-                        "supplier, then mark the delivery as received to add it to stock.",
+                    stringResource(Res.string.products_below_their_minimum_stock_quantities),
                     color = WeColors.Muted, fontSize = 13.sp,
                 )
             }
             when {
                 state.error != null && state.lines.isEmpty() -> item(key = "error", contentType = "empty") {
-                    EmptyNote(state.error ?: "", "Try again", vm::load)
+                    EmptyNote(state.error?.asString().orEmpty(), stringResource(Res.string.try_again), vm::load)
                 }
                 state.loaded && state.lines.isEmpty() -> item(key = "empty", contentType = "empty") {
-                    EmptyNote("Everything is above its minimum.", null, null)
+                    EmptyNote(stringResource(Res.string.everything_is_above_its_minimum), null, null)
                 }
             }
             items(state.lines, key = { it.product.id }, contentType = { "line" }) { line ->
@@ -102,8 +103,8 @@ internal fun SuggestedOrderScreen(vm: SuggestedOrderViewModel, onBack: () -> Uni
             Surface(color = WeColors.Surface, shadowElevation = 8.dp) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
                     Row {
-                        Text("${state.productCount} product(s)", color = WeColors.Muted, modifier = Modifier.weight(1f))
-                        Text("${state.totalQuantity} items", color = WeColors.Ink, fontWeight = FontWeight.Bold)
+                        Text(stringResource(Res.string.x_product_s, state.productCount), color = WeColors.Muted, modifier = Modifier.weight(1f))
+                        Text(stringResource(Res.string.x_items, state.totalQuantity), color = WeColors.Ink, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.height(10.dp))
                     Button(
@@ -115,7 +116,7 @@ internal fun SuggestedOrderScreen(vm: SuggestedOrderViewModel, onBack: () -> Uni
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             if (state.receiving) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-                            else Text("Mark delivery received", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            else Text(stringResource(Res.string.mark_delivery_received), fontWeight = FontWeight.Bold, fontSize = 16.sp)
                         }
                     }
                 }
@@ -144,33 +145,34 @@ private fun ReorderRow(line: ReorderLine, canManage: Boolean, onIncrement: () ->
                     Text(p.name, color = WeColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     Text(p.id, color = WeColors.Muted, fontSize = 12.sp)
                 }
-                if (p.status == StockStatus.OutOfStock) StatusChip("Out of stock", WeColors.RedBg, WeColors.RedFg)
-                else StatusChip("${p.stock} left", WeColors.RedBg, WeColors.RedFg)
+                if (p.status == StockStatus.OutOfStock) StatusChip(stringResource(Res.string.out_of_stock), WeColors.RedBg, WeColors.RedFg)
+                else StatusChip(stringResource(Res.string.x_left, p.stock), WeColors.RedBg, WeColors.RedFg)
             }
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Minimum ${p.minStock}", color = WeColors.Muted, fontSize = 13.sp)
+                    Text(stringResource(Res.string.minimum_x, p.minStock), color = WeColors.Muted, fontSize = 13.sp)
                     if (canManage) {
                         TextButton(onClick = onEditMin, contentPadding = PaddingValues(0.dp), modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("Change minimum", color = WeColors.Primary, fontSize = 13.sp)
+                            Text(stringResource(Res.string.change_minimum), color = WeColors.Primary, fontSize = 13.sp)
                         }
                     }
                 }
                 if (canManage) {
                     // 48 dp targets; TalkBack reads "Order quantity for X: 18".
                     IconButton(onClick = onDecrement, enabled = line.quantity > 0, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Filled.Remove, contentDescription = "Order fewer ${p.name}", tint = WeColors.Navy)
+                        Icon(Icons.Filled.Remove, contentDescription = stringResource(Res.string.order_fewer_x, p.name), tint = WeColors.Navy)
                     }
+                    val quantityDescription = stringResource(Res.string.order_quantity_for_x_x, p.name, line.quantity)
                     Text(
                         "${line.quantity}", color = WeColors.Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 4.dp).semantics { contentDescription = "Order quantity for ${p.name}: ${line.quantity}" }
+                        modifier = Modifier.padding(horizontal = 4.dp).semantics { contentDescription = quantityDescription }
                     )
                     IconButton(onClick = onIncrement, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Filled.Add, contentDescription = "Order more ${p.name}", tint = WeColors.Navy)
+                        Icon(Icons.Filled.Add, contentDescription = stringResource(Res.string.order_more_x, p.name), tint = WeColors.Navy)
                     }
                 } else {
-                    Text("Suggested ${line.quantity}", color = WeColors.Ink, fontSize = 13.sp)
+                    Text(stringResource(Res.string.suggested_x, line.quantity), color = WeColors.Ink, fontSize = 13.sp)
                 }
             }
         }
@@ -183,22 +185,22 @@ private fun MinStockDialog(name: String, current: Int, onSave: (Int) -> Unit, on
     val value = text.toIntOrNull()?.takeIf { it in 0..100_000 }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Minimum stock") },
+        title = { Text(stringResource(Res.string.minimum_stock)) },
         text = {
             Column {
-                Text("$name is low stock below this amount.", color = WeColors.Muted, fontSize = 13.sp)
+                Text(stringResource(Res.string.x_is_low_stock_below_this, name), color = WeColors.Muted, fontSize = 13.sp)
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = text,
                     onValueChange = { v -> text = v.filter(Char::isDigit).take(6) },
                     singleLine = true,
                     isError = value == null,
-                    label = { Text("Minimum") },
+                    label = { Text(stringResource(Res.string.minimum)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { value?.let(onSave) }, enabled = value != null) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { value?.let(onSave) }, enabled = value != null) { Text(stringResource(Res.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }

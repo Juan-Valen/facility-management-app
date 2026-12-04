@@ -19,17 +19,23 @@ import fi.metropolia.facilitymanagement.data.Permissions
 open class MessageBus {
     // replay = 1: a message sent before the snackbar host starts listening (e.g. a load error at
     // app start) is still shown once it subscribes.
-    private val _messages = MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 16)
-    val messages: SharedFlow<String> = _messages.asSharedFlow()
+    private val _messages = MutableSharedFlow<UiText>(replay = 1, extraBufferCapacity = 16)
+    val messages: SharedFlow<UiText> = _messages.asSharedFlow()
 
     /** Last message sent; handy for tests. */
-    var last: String? = null
+    var last: UiText? = null
         private set
 
-    open fun show(message: String) {
+    /** Resource key of the last message (tests), or its raw text. */
+    val lastKey: String? get() = when (val m = last) { is UiText.Res -> m.key; is UiText.Raw -> m.text; null -> null }
+
+    open fun show(message: UiText) {
         last = message
         _messages.tryEmit(message)
     }
+
+    /** Text that is already final (server messages, platform errors). */
+    fun show(message: String) = show(UiText.Raw(message))
 
     /** Called once a message is on screen, so it isn't replayed again (e.g. after rotation). */
     @OptIn(ExperimentalCoroutinesApi::class)

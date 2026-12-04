@@ -1,5 +1,6 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
 import fi.metropolia.facilitymanagement.data.KeyItem
 import fi.metropolia.facilitymanagement.data.repository.MockRepository
 import fi.metropolia.facilitymanagement.data.repository.SERVER_DOWN
@@ -45,7 +46,7 @@ class NfcViewModelTest {
 
         vm.checkOut()
         assertNotNull((vm.uiState.value.status as NfcStatus.Found).key.checkedOutBy)
-        assertEquals("Checked out Key Ring #11", bus.last)
+        assertEquals(text(Res.string.checked_out_x, "Key Ring #11"), bus.last)
         vm.returnKey()
         assertNull((vm.uiState.value.status as NfcStatus.Found).key.checkedOutBy)
     }
@@ -74,7 +75,7 @@ class NfcViewModelTest {
         vm.onTagScanned("04A23B1C5D6E80")
         val problem = assertIs<NfcStatus.Problem>(vm.uiState.value.status)
         assertEquals(NfcProblem.ServerDown, problem.kind)
-        assertEquals(SERVER_DOWN, problem.message)
+        assertEquals(text(Res.string.server_down), problem.message)
     }
 
     @Test

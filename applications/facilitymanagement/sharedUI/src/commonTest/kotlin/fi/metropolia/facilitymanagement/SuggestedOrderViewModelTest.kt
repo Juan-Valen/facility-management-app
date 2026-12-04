@@ -1,5 +1,6 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
 import fi.metropolia.facilitymanagement.data.Permissions
 import fi.metropolia.facilitymanagement.data.Product
 import fi.metropolia.facilitymanagement.data.Role
@@ -73,7 +74,7 @@ class SuggestedOrderViewModelTest {
         vm.load()
         val total = vm.uiState.value.totalQuantity
         vm.receiveDelivery()
-        assertEquals("Delivery received: $total items added to stock", bus.last)
+        assertEquals(text(Res.string.delivery_received_x_items_added_to, total), bus.last)
         assertTrue(repo.getLowStock().getOrThrow().isEmpty()) // everything refilled to 2× minimum
         assertTrue(vm.uiState.value.lines.isEmpty())
         assertFalse(vm.uiState.value.receiving)

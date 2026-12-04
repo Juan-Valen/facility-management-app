@@ -1,5 +1,7 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
+import org.jetbrains.compose.resources.stringResource
 import fi.metropolia.facilitymanagement.data.KeyHistoryEntry
 import fi.metropolia.facilitymanagement.data.Dates
 import androidx.compose.ui.semantics.semantics
@@ -45,7 +47,8 @@ import fi.metropolia.facilitymanagement.data.KeyItem
 @Composable
 internal fun KeysScreen(vm: KeysViewModel, onOpenNfc: () -> Unit) {
     val state by vm.uiState.collectAsState()
-    val filterOptions = remember { KeyFilter.entries.map { FilterOption(it.label, if (it == KeyFilter.All) null else it) } }
+    val filterLabels = KeyFilter.entries.map { stringResource(it.label) }
+    val filterOptions = remember(filterLabels) { KeyFilter.entries.mapIndexed { i, f -> FilterOption(filterLabels[i], if (f == KeyFilter.All) null else f) } }
     val keys = state.visibleKeys
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = ScreenSpacing) {
@@ -56,21 +59,21 @@ internal fun KeysScreen(vm: KeysViewModel, onOpenNfc: () -> Unit) {
                 filterOptions = filterOptions,
                 selectedFilter = state.filter.takeIf { it != KeyFilter.All },
                 onFilterSelected = vm::setFilter,
-                placeholder = "Search key, tag or area",
+                placeholder = stringResource(Res.string.search_key_tag_or_area),
             )
         }
         item(key = "nfc", contentType = "scan") {
             // Opens the NFC screen (scan, look up, check out / return / verify, register tags).
             ScanCard(
                 icon = Icons.Filled.Nfc,
-                buttonText = "Tap to NFC Scan",
+                buttonText = stringResource(Res.string.tap_to_nfc_scan),
                 onScan = onOpenNfc,
-                statusText = "Scan a key ring to check it out or return it",
+                statusText = stringResource(Res.string.scan_a_key_ring_to_check),
                 compact = true,
             )
         }
         if (keys.isEmpty()) {
-            item(key = "empty", contentType = "empty") { EmptyState(if (state.isLoading) "Loading…" else "No keys found") }
+            item(key = "empty", contentType = "empty") { EmptyState(if (state.isLoading) stringResource(Res.string.loading) else stringResource(Res.string.no_keys_found)) }
         }
         items(keys, key = { it.id }, contentType = { "key" }) { key ->
             KeyRow(
@@ -98,14 +101,14 @@ private fun KeyRow(key: KeyItem, busy: Boolean, onCheckout: () -> Unit, onReturn
                     Text("${key.tag} • ${key.area}", color = WeColors.Muted, fontSize = 12.sp)
                 }
                 when {
-                    key.overdue -> StatusChip("Overdue: ${key.checkedOutBy}", WeColors.RedBg, WeColors.RedFg, Icons.Filled.PriorityHigh)
-                    isOut -> StatusChip("Out: ${key.checkedOutBy}", WeColors.BlueBg, WeColors.BlueFg)
-                    else -> StatusChip("Available", WeColors.GreenBg, WeColors.GreenFg)
+                    key.overdue -> StatusChip(stringResource(Res.string.overdue_x, key.checkedOutBy.orEmpty()), WeColors.RedBg, WeColors.RedFg, Icons.Filled.PriorityHigh)
+                    isOut -> StatusChip(stringResource(Res.string.out_x, key.checkedOutBy.orEmpty()), WeColors.BlueBg, WeColors.BlueFg)
+                    else -> StatusChip(stringResource(Res.string.available), WeColors.GreenBg, WeColors.GreenFg)
                 }
             }
             key.checkedOutAt?.let { at ->
                 Text(
-                    "Since ${Dates.localDateTime(at)}", color = if (key.overdue) WeColors.RedFg else WeColors.Muted, fontSize = 12.sp,
+                    stringResource(Res.string.since_x, Dates.localDateTime(at)), color = if (key.overdue) WeColors.RedFg else WeColors.Muted, fontSize = 12.sp,
                     modifier = Modifier.padding(start = 34.dp, top = 4.dp)
                 )
             }
@@ -114,7 +117,7 @@ private fun KeyRow(key: KeyItem, busy: Boolean, onCheckout: () -> Unit, onReturn
             TextButton(onClick = onHistory, modifier = Modifier.heightIn(min = 48.dp)) {
                 Icon(Icons.Filled.History, contentDescription = null, tint = WeColors.Primary, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("History", color = WeColors.Primary, fontSize = 13.sp)
+                Text(stringResource(Res.string.history), color = WeColors.Primary, fontSize = 13.sp)
             }
             Spacer(Modifier.weight(1f))
             OutlinedButton(
@@ -125,7 +128,7 @@ private fun KeyRow(key: KeyItem, busy: Boolean, onCheckout: () -> Unit, onReturn
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 if (busy) CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(14.dp), color = WeColors.Navy)
-                else Text(if (isOut) "Return key" else "Check out", color = WeColors.Navy, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                else Text(if (isOut) stringResource(Res.string.return_key) else stringResource(Res.string.check_out), color = WeColors.Navy, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
             }
         }
@@ -136,43 +139,49 @@ private fun KeyRow(key: KeyItem, busy: Boolean, onCheckout: () -> Unit, onReturn
 private fun KeyHistoryDialog(state: KeyHistoryState, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("${state.keyName} – history") },
+        title = { Text(stringResource(Res.string.x_history, state.keyName)) },
         text = {
             when {
                 state.isLoading -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = WeColors.Teal)
                 }
-                state.error != null -> Text(state.error, color = WeColors.RedFg)
-                state.entries.isEmpty() -> Text("This key set hasn't been checked out yet.", color = WeColors.Muted)
+                state.error != null -> Text(state.error.asString(), color = WeColors.RedFg)
+                state.entries.isEmpty() -> Text(stringResource(Res.string.this_key_set_hasn_t_been), color = WeColors.Muted)
                 else -> LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(state.entries, key = { it.id }) { e -> KeyHistoryRow(e) }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.close)) } },
     )
 }
 
 @Composable
 private fun KeyHistoryRow(e: KeyHistoryEntry) {
     val returned = e.returnedAt?.let { Dates.localDateTime(it) }
-    val summary = buildString {
-        append("${e.userName}: out ${Dates.localDateTime(e.checkedOutAt)}")
-        if (returned != null) append(", returned $returned") else append(", not returned yet")
-        if (e.overdue) append(", overdue") else if (e.late) append(", returned late")
-    }
+    val out = Dates.localDateTime(e.checkedOutAt)
+    val summary = (if (returned != null) stringResource(Res.string.history_summary_returned, e.userName, out, returned)
+        else stringResource(Res.string.history_summary_out, e.userName, out)) +
+        when {
+            e.overdue -> stringResource(Res.string.history_summary_overdue)
+            e.late -> stringResource(Res.string.history_summary_late)
+            else -> ""
+        }
     Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = summary }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(e.userName, color = WeColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
             when {
-                e.overdue -> StatusChip("Overdue", WeColors.RedBg, WeColors.RedFg)
-                e.late -> StatusChip("Late", WeColors.RedBg, WeColors.RedFg)
-                e.returnedAt == null -> StatusChip("Out", WeColors.BlueBg, WeColors.BlueFg)
+                e.overdue -> StatusChip(stringResource(Res.string.overdue), WeColors.RedBg, WeColors.RedFg)
+                e.late -> StatusChip(stringResource(Res.string.late), WeColors.RedBg, WeColors.RedFg)
+                e.returnedAt == null -> StatusChip(stringResource(Res.string.out), WeColors.BlueBg, WeColors.BlueFg)
             }
         }
-        Text("Out ${Dates.localDateTime(e.checkedOutAt)} · ${Dates.duration(e.minutes)}", color = WeColors.Muted, fontSize = 12.sp)
+        Text(stringResource(Res.string.out_x_x, Dates.localDateTime(e.checkedOutAt), Dates.duration(e.minutes)), color = WeColors.Muted, fontSize = 12.sp)
         if (returned != null) {
-            Text("Returned $returned${e.returnedBy?.let { " by $it" } ?: ""}", color = WeColors.Muted, fontSize = 12.sp)
+            Text(
+                e.returnedBy?.let { stringResource(Res.string.returned_x_by_x, returned, it) } ?: stringResource(Res.string.returned_x, returned),
+                color = WeColors.Muted, fontSize = 12.sp,
+            )
         }
     }
 }

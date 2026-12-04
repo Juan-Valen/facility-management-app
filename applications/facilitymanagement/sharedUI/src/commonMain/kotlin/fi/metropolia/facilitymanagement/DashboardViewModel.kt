@@ -1,5 +1,6 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import fi.metropolia.facilitymanagement.data.Dashboard
@@ -14,7 +15,7 @@ import kotlinx.coroutines.launch
 data class DashboardUiState(
     val dashboard: Dashboard? = null,
     val isLoading: Boolean = false,
-    val error: String? = null,
+    val error: UiText? = null,
     val permissions: Permissions = Permissions.Cleaner,
     /** Charts shown as tables (accessibility / exact numbers). */
     val showTables: Boolean = false,
@@ -43,7 +44,7 @@ class DashboardViewModel(
         viewModelScope.launch {
             repository.getDashboard()
                 .onSuccess { d -> _uiState.update { it.copy(dashboard = d, isLoading = false) } }
-                .onFailure { e -> _uiState.update { it.copy(isLoading = false, error = e.message ?: "Couldn't load the dashboard") } }
+                .onFailure { e -> _uiState.update { it.copy(isLoading = false, error = e.messageOr(text(Res.string.couldn_t_load_the_dashboard))) } }
         }
     }
 

@@ -1,5 +1,7 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,15 +39,15 @@ import fi.metropolia.facilitymanagement.data.ShiftType
 internal fun PlanShiftDialog(state: ShiftsUiState, form: PlanShiftForm, vm: ShiftsViewModel) {
     AlertDialog(
         onDismissRequest = { if (!form.saving) vm.closePlanForm() },
-        title = { Text("Plan shift • ${Dates.shortLabel(form.date)}") },
+        title = { Text(stringResource(Res.string.plan_shift_x, localShortLabel(form.date))) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = form.title, onValueChange = { v -> vm.updatePlanForm { it.copy(title = v.take(100)) } },
-                    label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(Res.string.title)) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
                 Picker(
-                    label = "Employee",
+                    label = stringResource(Res.string.employee),
                     selected = state.staff.firstOrNull { it.id == form.employeeId }?.name,
                     options = state.staff.map { it.id to "${it.name} (${it.role})" },
                     onPick = { id -> vm.updatePlanForm { it.copy(employeeId = id) } },
@@ -61,33 +63,33 @@ internal fun PlanShiftDialog(state: ShiftsUiState, form: PlanShiftForm, vm: Shif
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = form.startTime, onValueChange = { v -> vm.updatePlanForm { it.copy(startTime = v.take(5)) } },
-                        label = { Text("Start") }, placeholder = { Text("08:00") }, singleLine = true,
+                        label = { Text(stringResource(Res.string.start)) }, placeholder = { Text("08:00") }, singleLine = true,
                         isError = !form.timesValid, modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
                         value = form.endTime, onValueChange = { v -> vm.updatePlanForm { it.copy(endTime = v.take(5)) } },
-                        label = { Text("End") }, placeholder = { Text("16:00") }, singleLine = true,
+                        label = { Text(stringResource(Res.string.end)) }, placeholder = { Text("16:00") }, singleLine = true,
                         isError = !form.timesValid, modifier = Modifier.weight(1f),
                     )
                 }
-                if (!form.timesValid) Text("Times as HH:MM, end after start", color = WeColors.RedFg, fontSize = 12.sp)
+                if (!form.timesValid) Text(stringResource(Res.string.times_as_hh_mm_end_after), color = WeColors.RedFg, fontSize = 12.sp)
                 Picker(
-                    label = "Area (optional)",
+                    label = stringResource(Res.string.area_optional),
                     selected = state.areas.firstOrNull { it.id == form.areaId }?.name,
-                    options = listOf<Pair<String?, String>>(null to "No area") + state.areas.map { it.id to it.name },
+                    options = listOf<Pair<String?, String>>(null to stringResource(Res.string.no_area)) + state.areas.map { it.id to it.name },
                     onPick = { id -> vm.updatePlanForm { it.copy(areaId = id) } },
                 )
                 OutlinedTextField(
                     value = form.notes, onValueChange = { v -> vm.updatePlanForm { it.copy(notes = v.take(1000)) } },
-                    label = { Text("Notes (optional)") }, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(Res.string.notes_optional)) }, modifier = Modifier.fillMaxWidth(),
                 )
-                form.error?.let { Text(it, color = WeColors.RedFg, fontSize = 13.sp) }
+                form.error?.let { Text(it.asString(), color = WeColors.RedFg, fontSize = 13.sp) }
             }
         },
         confirmButton = {
-            TextButton(onClick = vm::savePlan, enabled = form.canSave) { Text(if (form.saving) "Saving…" else "Save") }
+            TextButton(onClick = vm::savePlan, enabled = form.canSave) { Text(if (form.saving) stringResource(Res.string.saving) else stringResource(Res.string.save)) }
         },
-        dismissButton = { TextButton(onClick = vm::closePlanForm, enabled = !form.saving) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = vm::closePlanForm, enabled = !form.saving) { Text(stringResource(Res.string.cancel)) } },
     )
 }
 
@@ -103,7 +105,7 @@ private fun <T> Picker(label: String, selected: String?, options: List<Pair<T, S
             Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = WeColors.Muted)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            if (options.isEmpty()) DropdownMenuItem(text = { Text("Loading…") }, onClick = { open = false }, enabled = false)
+            if (options.isEmpty()) DropdownMenuItem(text = { Text(stringResource(Res.string.loading)) }, onClick = { open = false }, enabled = false)
             options.forEach { (value, text) ->
                 DropdownMenuItem(text = { Text(text) }, onClick = { onPick(value); open = false })
             }

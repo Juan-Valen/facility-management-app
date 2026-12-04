@@ -1,5 +1,7 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -60,24 +62,24 @@ internal fun NfcScreen(vm: NfcViewModel, onBack: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = ScreenSpacing) {
         item(key = "title") {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to keys", tint = WeColors.Ink) }
-                Text("NFC key scan", color = WeColors.Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.semantics { heading() })
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.back_to_keys), tint = WeColors.Ink) }
+                Text(stringResource(Res.string.nfc_key_scan), color = WeColors.Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.semantics { heading() })
             }
         }
         if (state.canRegister) item(key = "mode") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = state.mode == NfcMode.Scan, onClick = { vm.setMode(NfcMode.Scan) }, label = { Text("Scan key") },
+                FilterChip(selected = state.mode == NfcMode.Scan, onClick = { vm.setMode(NfcMode.Scan) }, label = { Text(stringResource(Res.string.scan_key)) },
                     modifier = Modifier.heightIn(min = 48.dp))
-                FilterChip(selected = state.mode == NfcMode.Register, onClick = { vm.setMode(NfcMode.Register) }, label = { Text("Register tag") },
+                FilterChip(selected = state.mode == NfcMode.Register, onClick = { vm.setMode(NfcMode.Register) }, label = { Text(stringResource(Res.string.register_tag)) },
                     modifier = Modifier.heightIn(min = 48.dp))
             }
         }
         if (state.mode == NfcMode.Register && state.registerKey == null) {
-            item(key = "pick-title") { SectionLabel("1. Pick the key set that gets the new tag") }
+            item(key = "pick-title") { SectionLabel(stringResource(Res.string.nfc_pick_key_set)) }
             item(key = "pick-search") {
                 OutlinedTextField(
                     value = state.keyQuery, onValueChange = vm::onKeyQueryChange, singleLine = true,
-                    label = { Text("Search key set or area") }, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(Res.string.search_key_set_or_area)) }, modifier = Modifier.fillMaxWidth(),
                 )
             }
             items(state.visibleKeys.take(50), key = { "pick-${it.id}" }) { key -> KeyPickRow(key) { vm.selectKeyToRegister(key.id) } }
@@ -86,10 +88,10 @@ internal fun NfcScreen(vm: NfcViewModel, onBack: () -> Unit) {
                 WeCard {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("2. Scan the new tag for", color = WeColors.Muted, fontSize = 12.sp)
+                            Text(stringResource(Res.string.nfc_scan_new_tag_for), color = WeColors.Muted, fontSize = 12.sp)
                             Text(state.registerKey?.name.orEmpty(), color = WeColors.Ink, fontWeight = FontWeight.SemiBold)
                         }
-                        TextButton(onClick = vm::clearKeyToRegister, modifier = Modifier.heightIn(min = 48.dp)) { Text("Change") }
+                        TextButton(onClick = vm::clearKeyToRegister, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.change)) }
                     }
                 }
             }
@@ -108,25 +110,25 @@ private fun StatusCard(state: NfcUiState, onScan: () -> Unit, vm: NfcViewModel, 
     when (val status = state.status) {
         NfcStatus.Ready -> ScanCard(
             icon = Icons.Filled.Nfc,
-            buttonText = if (state.mode == NfcMode.Register) "Scan new tag" else "Start scan",
+            buttonText = if (state.mode == NfcMode.Register) stringResource(Res.string.scan_new_tag) else stringResource(Res.string.start_scan),
             onScan = onScan,
-            statusText = if (state.mode == NfcMode.Register) "Tap the new tag to register it" else "Tap key ring",
+            statusText = if (state.mode == NfcMode.Register) stringResource(Res.string.tap_the_new_tag_to_register) else stringResource(Res.string.tap_key_ring),
         )
         NfcStatus.Scanning -> Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-            ScanCard(icon = Icons.Filled.Nfc, buttonText = "Cancel", onScan = vm::cancelScan, statusText = "Hold the phone near the key ring…")
+            ScanCard(icon = Icons.Filled.Nfc, buttonText = stringResource(Res.string.cancel), onScan = vm::cancelScan, statusText = stringResource(Res.string.hold_the_phone_near_the_key))
         }
-        is NfcStatus.Looking -> MessageCard(Icons.Filled.Nfc, "Looking up tag", status.uid, busy = true)
+        is NfcStatus.Looking -> MessageCard(Icons.Filled.Nfc, stringResource(Res.string.looking_up_tag), status.uid, busy = true)
         is NfcStatus.Found -> FoundCard(status, state.busy, vm)
         is NfcStatus.UnknownTag -> UnknownTagCard(status, state, vm)
-        is NfcStatus.Problem -> MessageCard(Icons.Filled.ErrorOutline, status.message, null) {
+        is NfcStatus.Problem -> MessageCard(Icons.Filled.ErrorOutline, status.message.asString(), null) {
             if (status.kind == NfcProblem.NfcOff && openSettings != null) {
                 Button(onClick = openSettings, colors = ButtonDefaults.buttonColors(containerColor = WeColors.Accent, contentColor = WeColors.OnAccent), modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("Open NFC settings")
+                    Text(stringResource(Res.string.open_nfc_settings))
                 }
             }
             if (status.kind != NfcProblem.NoNfc && status.kind != NfcProblem.NotAllowed) {
                 OutlinedButton(onClick = if (status.kind == NfcProblem.ServerDown || status.kind == NfcProblem.Failed) vm::reset else onScan,
-                    modifier = Modifier.heightIn(min = 48.dp)) { Text("Try again") }
+                    modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.try_again)) }
             }
         }
     }
@@ -158,21 +160,21 @@ private fun FoundCard(found: NfcStatus.Found, busy: Boolean, vm: NfcViewModel) {
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(key.name, color = WeColors.Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Text(key.area.ifBlank { "No area" }, color = WeColors.Muted, fontSize = 13.sp)
+                    Text(key.area.ifBlank { stringResource(Res.string.no_area) }, color = WeColors.Muted, fontSize = 13.sp)
                 }
             }
             Spacer(Modifier.height(10.dp))
-            if (isOut) StatusChip("Checked out by ${key.checkedOutBy}", WeColors.RedBg, WeColors.RedFg)
-            else StatusChip("Available", WeColors.GreenBg, WeColors.GreenFg)
+            if (isOut) StatusChip(stringResource(Res.string.checked_out_by_x, key.checkedOutBy.orEmpty()), WeColors.RedBg, WeColors.RedFg)
+            else StatusChip(stringResource(Res.string.available), WeColors.GreenBg, WeColors.GreenFg)
             Spacer(Modifier.height(6.dp))
-            Text("Tag ${found.uid}", color = WeColors.Muted, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+            Text(stringResource(Res.string.tag_x, found.uid), color = WeColors.Muted, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
             found.verified?.let { ok ->
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(if (ok) Icons.Filled.CheckCircle else Icons.Filled.ErrorOutline, contentDescription = null,
                         tint = if (ok) WeColors.GreenFg else WeColors.RedFg, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (ok) "Verified: this tag belongs to this key set" else "Not verified: the ring is out or the tag doesn't match",
+                    Text(if (ok) stringResource(Res.string.verified_this_tag_belongs_to_this) else stringResource(Res.string.not_verified_the_ring_is_out),
                         color = if (ok) WeColors.GreenFg else WeColors.RedFg, fontSize = 13.sp)
                 }
             }
@@ -183,10 +185,10 @@ private fun FoundCard(found: NfcStatus.Found, busy: Boolean, vm: NfcViewModel) {
                     colors = ButtonDefaults.buttonColors(containerColor = WeColors.Accent, contentColor = WeColors.OnAccent), modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     if (busy) CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-                    else Text(if (isOut) "Return" else "Check out")
+                    else Text(if (isOut) stringResource(Res.string.action_return) else stringResource(Res.string.check_out))
                 }
-                OutlinedButton(onClick = vm::verify, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Verify") }
-                TextButton(onClick = vm::reset, modifier = Modifier.heightIn(min = 48.dp)) { Text("Scan another") }
+                OutlinedButton(onClick = vm::verify, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.verify)) }
+                TextButton(onClick = vm::reset, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.scan_another)) }
             }
         }
     }
@@ -195,17 +197,17 @@ private fun FoundCard(found: NfcStatus.Found, busy: Boolean, vm: NfcViewModel) {
 @Composable
 private fun UnknownTagCard(status: NfcStatus.UnknownTag, state: NfcUiState, vm: NfcViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        MessageCard(Icons.Filled.ErrorOutline, "Unknown tag", status.uid) {
-            OutlinedButton(onClick = vm::reset, modifier = Modifier.heightIn(min = 48.dp)) { Text("Scan again") }
+        MessageCard(Icons.Filled.ErrorOutline, stringResource(Res.string.unknown_tag), status.uid) {
+            OutlinedButton(onClick = vm::reset, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.scan_again)) }
             if (state.canRegister && state.keys.isEmpty()) {
                 Button(onClick = vm::startRegisterForUnknownTag, colors = ButtonDefaults.buttonColors(containerColor = WeColors.Accent, contentColor = WeColors.OnAccent),
-                    modifier = Modifier.heightIn(min = 48.dp)) { Text("Register it") }
+                    modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.register_it)) }
             }
         }
         if (state.canRegister && state.keys.isNotEmpty()) {
-            SectionLabel("Put this tag on a key set")
+            SectionLabel(stringResource(Res.string.put_this_tag_on_a_key))
             OutlinedTextField(value = state.keyQuery, onValueChange = vm::onKeyQueryChange, singleLine = true,
-                label = { Text("Search key set or area") }, modifier = Modifier.fillMaxWidth())
+                label = { Text(stringResource(Res.string.search_key_set_or_area)) }, modifier = Modifier.fillMaxWidth())
             state.visibleKeys.take(20).forEach { key -> KeyPickRow(key) { vm.registerUnknownTagTo(key.id) } }
         }
     }
@@ -221,7 +223,7 @@ private fun KeyPickRow(key: KeyItem, onClick: () -> Unit) {
                 Text(key.name, color = WeColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 Text(key.area, color = WeColors.Muted, fontSize = 12.sp)
             }
-            Text(key.tag.ifBlank { "no tag" }, color = WeColors.Muted, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+            Text(key.tag.ifBlank { stringResource(Res.string.no_tag) }, color = WeColors.Muted, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
         }
     }
 }
@@ -230,20 +232,20 @@ private fun KeyPickRow(key: KeyItem, onClick: () -> Unit) {
 private fun ManualEntry(state: NfcUiState, vm: NfcViewModel) {
     WeCard {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
-            Text("No NFC? Type the tag", color = WeColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-            Text("The UID printed on the key ring, e.g. 04A23B1C5D6E80", color = WeColors.Muted, fontSize = 12.sp)
+            Text(stringResource(Res.string.no_nfc_type_the_tag), color = WeColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(stringResource(Res.string.the_uid_printed_on_the_key), color = WeColors.Muted, fontSize = 12.sp)
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = state.manualUid, onValueChange = vm::onManualUidChange, singleLine = true,
-                    label = { Text("Tag UID") }, modifier = Modifier.weight(1f),
+                    label = { Text(stringResource(Res.string.tag_uid)) }, modifier = Modifier.weight(1f),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { vm.lookUpManual() }),
                 )
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = vm::lookUpManual, enabled = state.manualUidValid, shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = WeColors.Accent, contentColor = WeColors.OnAccent), modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(if (state.mode == NfcMode.Register && state.registerKey != null) "Register" else "Look up")
+                    Text(if (state.mode == NfcMode.Register && state.registerKey != null) stringResource(Res.string.register) else stringResource(Res.string.look_up))
                 }
             }
         }

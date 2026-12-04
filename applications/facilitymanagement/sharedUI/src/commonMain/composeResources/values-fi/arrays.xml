@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="weekdays_short">
+        <item>ma</item><item>ti</item><item>ke</item><item>to</item><item>pe</item><item>la</item><item>su</item>
+    </string-array>
+    <string-array name="weekday_initials">
+        <item>M</item><item>T</item><item>K</item><item>T</item><item>P</item><item>L</item><item>S</item>
+    </string-array>
+    <string-array name="months_short">
+        <item>tammi</item><item>helmi</item><item>maalis</item><item>huhti</item><item>touko</item><item>kesä</item>
+        <item>heinä</item><item>elo</item><item>syys</item><item>loka</item><item>marras</item><item>joulu</item>
+    </string-array>
+    <string-array name="months_full">
+        <item>Tammikuu</item><item>Helmikuu</item><item>Maaliskuu</item><item>Huhtikuu</item><item>Toukokuu</item><item>Kesäkuu</item>
+        <item>Heinäkuu</item><item>Elokuu</item><item>Syyskuu</item><item>Lokakuu</item><item>Marraskuu</item><item>Joulukuu</item>
+    </string-array>
+</resources>

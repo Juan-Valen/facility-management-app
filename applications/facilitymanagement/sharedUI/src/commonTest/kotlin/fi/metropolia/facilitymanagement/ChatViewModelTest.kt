@@ -1,5 +1,6 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
 import fi.metropolia.facilitymanagement.data.ChatMessage
 import fi.metropolia.facilitymanagement.data.MessageStatus
 import fi.metropolia.facilitymanagement.data.repository.ChatRepository
@@ -220,11 +221,11 @@ class ChatViewModelTest {
     fun quickReplySendsAtOnceAndKeepsTheDraft() {
         vm.openConversation("c-sarah")
         vm.onDraftChange("half typed")
-        vm.sendQuickReply(state.quickReplies.first())
-        assertEquals(state.quickReplies.first(), state.openMessages.last().text)
+        vm.sendQuickReply("Approved ✅")
+        assertEquals("Approved ✅", state.openMessages.last().text)
         assertEquals("half typed", state.draft)
-        assertEquals("Approved ✅", quickRepliesFor(state.me?.role).first()) // manager set
-        assertEquals("On my way", quickRepliesFor(fi.metropolia.facilitymanagement.data.ChatRole.Worker).first())
+        assertEquals(Res.string.qr_approved, quickRepliesFor(state.me?.role).first()) // manager set
+        assertEquals(Res.string.qr_on_my_way, quickRepliesFor(fi.metropolia.facilitymanagement.data.ChatRole.Worker).first())
     }
 
     @Test

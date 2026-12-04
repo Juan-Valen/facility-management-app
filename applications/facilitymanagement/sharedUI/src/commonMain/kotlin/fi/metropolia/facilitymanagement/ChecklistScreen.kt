@@ -1,5 +1,7 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -63,10 +65,10 @@ internal fun ChecklistScreen(vm: ChecklistViewModel, onBack: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = ScreenSpacing) {
         item(key = "title") {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to areas", tint = WeColors.Ink) }
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.back_to_areas), tint = WeColors.Ink) }
                 Column(Modifier.weight(1f)) {
                     Text(state.areaName, color = WeColors.Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.semantics { heading() })
-                    if (state.date.isNotEmpty()) Text("Checklist • ${Dates.shortLabel(state.date)}", color = WeColors.Muted, fontSize = 13.sp)
+                    if (state.date.isNotEmpty()) Text(stringResource(Res.string.checklist_x, localShortLabel(state.date)), color = WeColors.Muted, fontSize = 13.sp)
                 }
             }
         }
@@ -74,7 +76,7 @@ internal fun ChecklistScreen(vm: ChecklistViewModel, onBack: () -> Unit) {
             WeCard {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(state.progressText.ifEmpty { "Loading…" }, color = WeColors.Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text(state.progressText?.asString() ?: stringResource(Res.string.loading), color = WeColors.Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         Text("${state.percent} %", color = WeColors.Navy, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     }
                     Spacer(Modifier.height(8.dp))
@@ -88,8 +90,8 @@ internal fun ChecklistScreen(vm: ChecklistViewModel, onBack: () -> Unit) {
         state.error?.let { msg ->
             item(key = "error") {
                 Column {
-                    Text(msg, color = WeColors.RedFg)
-                    TextButton(onClick = vm::refresh, modifier = Modifier.heightIn(min = 48.dp)) { Text("Try again") }
+                    Text(msg.asString(), color = WeColors.RedFg)
+                    TextButton(onClick = vm::refresh, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.try_again)) }
                 }
             }
         }
@@ -111,9 +113,9 @@ internal fun ChecklistScreen(vm: ChecklistViewModel, onBack: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = state.newTaskTitle, onValueChange = vm::onNewTaskTitleChange, singleLine = true,
-                    label = { Text("New task") }, modifier = Modifier.weight(1f),
+                    label = { Text(stringResource(Res.string.new_task)) }, modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = vm::addTask, enabled = state.newTaskTitle.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp)) { Text("Add") }
+                TextButton(onClick = vm::addTask, enabled = state.newTaskTitle.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.add)) }
             }
         }
     }
@@ -121,20 +123,20 @@ internal fun ChecklistScreen(vm: ChecklistViewModel, onBack: () -> Unit) {
     removing?.let { task ->
         AlertDialog(
             onDismissRequest = { removing = null },
-            title = { Text("Remove task?") },
-            text = { Text("\"${task.title}\" is removed from this area's checklist. Past records stay.") },
-            confirmButton = { TextButton(onClick = { vm.removeTask(task); removing = null }) { Text("Remove", color = WeColors.RedFg) } },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } },
+            title = { Text(stringResource(Res.string.remove_task)) },
+            text = { Text(stringResource(Res.string.remove_task_message_x, task.title)) },
+            confirmButton = { TextButton(onClick = { vm.removeTask(task); removing = null }) { Text(stringResource(Res.string.remove), color = WeColors.RedFg) } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(Res.string.cancel)) } },
         )
     }
     state.viewingPhoto?.let { jpeg ->
         AlertDialog(
             onDismissRequest = vm::closePhoto,
-            confirmButton = { TextButton(onClick = vm::closePhoto) { Text("Close") } },
+            confirmButton = { TextButton(onClick = vm::closePhoto) { Text(stringResource(Res.string.close)) } },
             text = {
                 val bitmap = rememberDecodedImage(jpeg)
                 if (bitmap == null) CircularProgressIndicator(color = WeColors.Teal)
-                else Image(bitmap, contentDescription = "Photo proof", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth())
+                else Image(bitmap, contentDescription = stringResource(Res.string.photo_proof), contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth())
             },
         )
     }
@@ -150,12 +152,17 @@ private fun TaskRow(
     onViewPhoto: () -> Unit,
     onRemove: () -> Unit,
 ) {
+    val doneState = when {
+        !task.done -> stringResource(Res.string.state_not_done)
+        task.doneBy != null -> stringResource(Res.string.state_done_by_x, task.doneBy.orEmpty())
+        else -> stringResource(Res.string.state_done)
+    }
     WeCard {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
                 Modifier.weight(1f).heightIn(min = 56.dp)
                     .toggleable(value = task.done, enabled = !busy, role = Role.Checkbox, onValueChange = { onToggle() })
-                    .semantics { stateDescription = if (task.done) "Done${task.doneBy?.let { " by $it" } ?: ""}" else "Not done" },
+                    .semantics { stateDescription = doneState },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Checkbox(checked = task.done, onCheckedChange = null, enabled = !busy)
@@ -172,14 +179,14 @@ private fun TaskRow(
                 }
             }
             if (task.photoId != null) {
-                IconButton(onClick = onViewPhoto) { Icon(Icons.Outlined.Image, contentDescription = "View photo proof for ${task.title}", tint = WeColors.Teal) }
+                IconButton(onClick = onViewPhoto) { Icon(Icons.Outlined.Image, contentDescription = stringResource(Res.string.view_photo_proof_for_x, task.title), tint = WeColors.Teal) }
             } else {
                 IconButton(onClick = onPhoto, enabled = !busy) {
-                    Icon(Icons.Outlined.PhotoCamera, contentDescription = "Add photo proof for ${task.title}", tint = WeColors.Muted)
+                    Icon(Icons.Outlined.PhotoCamera, contentDescription = stringResource(Res.string.add_photo_proof_for_x, task.title), tint = WeColors.Muted)
                 }
             }
             if (canEdit) IconButton(onClick = onRemove) {
-                Icon(Icons.Outlined.Delete, contentDescription = "Remove ${task.title}", tint = WeColors.Muted, modifier = Modifier.size(20.dp))
+                Icon(Icons.Outlined.Delete, contentDescription = stringResource(Res.string.remove_x, task.title), tint = WeColors.Muted, modifier = Modifier.size(20.dp))
             }
         }
     }

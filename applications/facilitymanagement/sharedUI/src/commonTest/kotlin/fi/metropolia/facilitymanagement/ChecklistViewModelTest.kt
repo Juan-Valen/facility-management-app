@@ -1,5 +1,6 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
 import fi.metropolia.facilitymanagement.data.Checklist
 import fi.metropolia.facilitymanagement.data.Dates
 import fi.metropolia.facilitymanagement.data.MockData
@@ -40,7 +41,7 @@ class ChecklistViewModelTest {
         assertEquals(Dates.isoOf(day), s.date)
         assertEquals(MockData.checklist.size, s.tasks.size)
         assertEquals(0, s.percent)
-        assertEquals("0 of 5 done", s.progressText)
+        assertEquals(text(Res.string.x_of_x_done, 0, 5), s.progressText)
     }
 
     @Test
@@ -62,7 +63,7 @@ class ChecklistViewModelTest {
         // A task someone else ticked.
         val other = vm.uiState.value.tasks[0].copy(done = true, doneBy = "Alice", mine = false)
         vm.toggle(other)
-        assertTrue(bus.last!!.contains("Alice"), bus.last)
+        assertEquals(text(Res.string.someone_did_this_x, "Alice"), bus.last)
         assertFalse(vm.uiState.value.canUntick(other))
         assertTrue(vm(repo, Permissions.Manager).uiState.value.canUntick(other))
     }
@@ -77,7 +78,7 @@ class ChecklistViewModelTest {
         vm.toggle(vm.uiState.value.tasks[0])
         assertFalse(vm.uiState.value.tasks[0].done)
         assertTrue(vm.uiState.value.busyTaskIds.isEmpty())
-        assertTrue(bus.last!!.startsWith("Couldn't save"))
+        assertEquals("couldn_t_save_x", bus.lastKey)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -32,7 +33,7 @@ data class PlanShiftForm(
     val areaId: String? = null,
     val notes: String = "",
     val saving: Boolean = false,
-    val error: String? = null,
+    val error: UiText? = null,
 ) {
     val timesValid: Boolean get() = TIME.matches(startTime) && TIME.matches(endTime) && endTime > startTime
     val canSave: Boolean get() = title.isNotBlank() && employeeId != null && timesValid && !saving
@@ -142,9 +143,9 @@ class ShiftsViewModel(
                 _uiState.update { s ->
                     s.copy(planForm = null, shiftsByDate = s.shiftsByDate + (shift.date to (s.shiftsByDate[shift.date].orEmpty() + shift)))
                 }
-                messages.show("Shift planned for ${shift.employee}")
+                messages.show(text(Res.string.shift_planned_for_x, shift.employee))
             }.onFailure { e ->
-                _uiState.update { s -> s.copy(planForm = s.planForm?.copy(saving = false, error = e.message ?: "Couldn't save the shift")) }
+                _uiState.update { s -> s.copy(planForm = s.planForm?.copy(saving = false, error = e.messageOr(text(Res.string.couldn_t_save_the_shift)))) }
             }
         }
     }
@@ -157,9 +158,9 @@ class ShiftsViewModel(
                     _uiState.update { s ->
                         s.copy(shiftsByDate = s.shiftsByDate + (shift.date to s.shiftsByDate[shift.date].orEmpty().filterNot { it.id == shift.id }))
                     }
-                    messages.show("Shift deleted")
+                    messages.show(text(Res.string.shift_deleted))
                 }
-                .onFailure { messages.show("Couldn't delete the shift: ${it.message ?: "try again"}") }
+                .onFailure { messages.show(text(Res.string.couldn_t_delete_the_shift_x, reason(it))) }
         }
     }
 
@@ -248,7 +249,7 @@ class ShiftsViewModel(
                 }
                 .onFailure {
                     loadedRanges.remove(key)
-                    messages.show("Couldn't load shifts")
+                    messages.show(text(Res.string.couldn_t_load_shifts))
                 }
             pendingLoads--
             _uiState.update { it.copy(isLoading = pendingLoads > 0) }
