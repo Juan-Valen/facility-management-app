@@ -42,11 +42,11 @@ fun startIosSession(id: String, name: String, actions: IosAccountActions) {
 fun endIosSession() = Session.clear()
 
 @OptIn(ExperimentalNativeApi::class)
-fun MainViewController(actions: IosAccountActions, scanner: IosBarcodeScanner, photos: IosPhotoPicker): UIViewController {
+fun MainViewController(actions: IosAccountActions, scanner: IosBarcodeScanner, photos: IosPhotoPicker, nfc: IosNfcReader): UIViewController {
     // Debug builds may use the local dev server (http://localhost:8080) from the Simulator.
     ApiConfig.allowLocalHttp = Platform.isDebugBinary
     return ComposeUIViewController {
-        CompositionLocalProvider(LocalBarcodeScanner provides scanner, LocalPhotoPicker provides photos) {
+        CompositionLocalProvider(LocalBarcodeScanner provides scanner, LocalPhotoPicker provides photos, LocalNfcReader provides nfc) {
             App(onSignOut = actions::signOut)
         }
     }

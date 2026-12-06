@@ -30,13 +30,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fi.metropolia.facilitymanagement.data.KeyItem
 
-private const val NFC_SCAN_AVAILABLE = false
+
 
 @Composable
 internal fun KeysScreen(vm: KeysViewModel) {
     val state by vm.uiState.collectAsState()
     val filterOptions = remember { KeyFilter.entries.map { FilterOption(it.label, if (it == KeyFilter.All) null else it) } }
     val keys = state.visibleKeys
+    if (state.nfcScanning) NfcReader(vm::finishScan)
+    val newName = remember(state.pendingTag) { androidx.compose.runtime.mutableStateOf("") }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = ScreenSpacing) {
         item(key = "search", contentType = "search") {
@@ -50,27 +52,39 @@ internal fun KeysScreen(vm: KeysViewModel) {
             )
         }
         item(key = "nfc", contentType = "scan") {
-            // Real NFC (Android NfcAdapter / iOS CoreNFC) isn't wired yet: show the card, but disabled
-            // so it doesn't look like it works. Flip NFC_SCAN_AVAILABLE when the platform code lands.
             ScanCard(
                 icon = Icons.Filled.Nfc,
                 buttonText = if (state.nfcScanning) "Cancel Scan" else "Tap to NFC Scan",
                 onScan = vm::toggleNfcScan,
-                statusText = when {
-                    !NFC_SCAN_AVAILABLE -> "NFC scanning is coming soon"
-                    state.nfcScanning -> "Hold the phone near the key tag…"
-                    else -> null
-                },
-                enabled = NFC_SCAN_AVAILABLE,
+                statusText = if (state.nfcScanning) "Hold the phone near the key tag." else state.scanMessage,
+                enabled = !state.isLoading,
             )
         }
+        state.pendingTag?.let { tag ->
+            item {
+                Column {
+                    Text("New tag $tag")
+                    androidx.compose.material3.OutlinedTextField(
+                        value = newName.value, onValueChange = { newName.value = it },
+                        singleLine = true, label = { Text("New key set name") })
+                    OutlinedButton(onClick = { vm.createRing(newName.value) }, enabled = newName.value.isNotBlank()) {
+                        Text("Create key set")
+                    }
+                    Text("Or select an existing set to assign this tag.")
+                }
+            }
+        }
         if (keys.isEmpty()) {
-            item(key = "empty", contentType = "empty") { EmptyState(if (state.isLoading) "Loading…" else "No keys found") }
+            item(key = "empty", contentType = "empty") { EmptyState(if (state.isLoading) "Loading." else "No keys found") }
         }
         items(keys, key = { it.id }, contentType = { "key" }) { key ->
+            if (state.pendingTag != null) {
+                OutlinedButton(onClick = { vm.assignTag(key.id) }) { Text("Assign to ${key.name}") }
+            }
             KeyRow(
                 key = key,
                 busy = key.id in state.busyIds,
+                localOnly = state.localRings.any { it.id == key.id },
                 onCheckout = { vm.checkout(key) },
                 onReturn = { vm.returnKey(key) },
             )
@@ -79,7 +93,7 @@ internal fun KeysScreen(vm: KeysViewModel) {
 }
 
 @Composable
-private fun KeyRow(key: KeyItem, busy: Boolean, onCheckout: () -> Unit, onReturn: () -> Unit) {
+private fun KeyRow(key: KeyItem, busy: Boolean, localOnly: Boolean, onCheckout: () -> Unit, onReturn: () -> Unit) {
     val isOut = key.checkedOutBy != null
     WeCard {
         Column(Modifier.padding(16.dp)) {
@@ -88,7 +102,7 @@ private fun KeyRow(key: KeyItem, busy: Boolean, onCheckout: () -> Unit, onReturn
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(key.name, color = WeColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                    Text("${key.tag} • ${key.area}", color = WeColors.Muted, fontSize = 12.sp)
+                    Text("${key.tag}  ${key.area}", color = WeColors.Muted, fontSize = 12.sp)
                 }
                 if (isOut) StatusChip("Out: ${key.checkedOutBy}", WeColors.RedBg, WeColors.RedFg)
                 else StatusChip("Available", WeColors.GreenBg, WeColors.GreenFg)
@@ -96,7 +110,7 @@ private fun KeyRow(key: KeyItem, busy: Boolean, onCheckout: () -> Unit, onReturn
             Spacer(Modifier.height(10.dp))
             OutlinedButton(
                 onClick = if (isOut) onReturn else onCheckout,
-                enabled = !busy,
+                enabled = !busy && !localOnly,
                 shape = RoundedCornerShape(8.dp),
                 contentPadding = PaddingValues(horizontal = 14.dp),
                 modifier = Modifier.height(38.dp).align(Alignment.End)
