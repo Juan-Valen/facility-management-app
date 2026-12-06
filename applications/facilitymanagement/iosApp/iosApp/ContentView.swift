@@ -1,3 +1,4 @@
+import CoreNFC
 import AVFoundation
 import PhotosUI
 import Vision
@@ -38,7 +39,7 @@ private struct ComposeView: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> UIViewController {
         MainViewControllerKt.MainViewController(
-            actions: actions, scanner: context.coordinator.scanner, photos: context.coordinator.photos)
+            actions: actions, scanner: context.coordinator.scanner, photos: context.coordinator.photos, nfc: context.coordinator.nfc)
     }
 
     func makeCoordinator() -> NativeBridges { NativeBridges() }
@@ -141,7 +142,66 @@ private final class IOSSession: NSObject, ObservableObject, IosAccountActions {
 
 /// Kept alive for the lifetime of the Compose host.
 @MainActor
+private final class KeyTagReader: NSObject, IosNfcReader, NFCTagReaderSessionDelegate {
+    private var session: NFCTagReaderSession?
+    private var reply: NfcReply?
+
+    func start(reply: NfcReply) {
+        stop()
+        guard NFCTagReaderSession.readingAvailable,
+              let reader = NFCTagReaderSession(pollingOption: [.iso14443, .iso15693], delegate: self, queue: .main) else {
+            reply.finish(id: nil, message: "NFC is unavailable on this device.")
+            return
+        }
+        self.reply = reply
+        session = reader
+        reader.alertMessage = "Hold your iPhone near the key tag."
+        reader.begin()
+    }
+
+    func stop() {
+        let reader = session
+        session = nil
+        reply = nil
+        reader?.invalidate()
+    }
+
+    func tagReaderSessionDidBecomeActive(_ session: NFCTagReaderSession) {}
+
+    func tagReaderSession(_ session: NFCTagReaderSession, didInvalidateWithError error: Error) {
+        guard self.session === session else { return }
+        let callback = reply
+        self.session = nil
+        reply = nil
+        let cancelled = (error as? NFCReaderError)?.code == .readerSessionInvalidationErrorUserCanceled
+        callback?.finish(id: nil, message: cancelled ? nil : error.localizedDescription)
+    }
+
+    func tagReaderSession(_ session: NFCTagReaderSession, didDetect tags: [NFCTag]) {
+        guard self.session === session else { return }
+        guard tags.count == 1, let tag = tags.first else {
+            session.alertMessage = "Hold only one tag near your iPhone."
+            session.restartPolling()
+            return
+        }
+        let id: Data
+        switch tag {
+        case .miFare(let t): id = t.identifier
+        case .iso7816(let t): id = t.identifier
+        case .iso15693(let t): id = t.identifier
+        case .feliCa(let t): id = t.currentIDm
+        @unknown default:
+            session.invalidate(errorMessage: "Unsupported tag.")
+            return
+        }
+        let callback = reply
+        stop()
+        callback?.finish(id: id.map { String(format: "%02X", $0) }.joined(), message: nil)
+    }
+}
+
 private final class NativeBridges {
+    let nfc = KeyTagReader()
     let scanner = SupplyScanner()
     let photos = ChatPhotoPicker()
 }

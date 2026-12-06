@@ -73,6 +73,30 @@ class AreasKeysViewModelTest {
     }
 
     @Test
+    fun createAndAssignNfcTagsThenFindTheSameKeys() {
+        val vm = KeysViewModel(repo, bus)
+        fun scan(uid: String) {
+            vm.toggleNfcScan()
+            vm.finishScan(uid, null)
+        }
+        scan("0412AB")
+        vm.createRing("Storage")
+        vm.refresh()
+        scan("0412AB")
+        assertEquals("Storage", vm.uiState.value.visibleKeys.single().name)
+        val existing = vm.uiState.value.keys.first()
+        scan("0456CD")
+        vm.assignTag(existing.id)
+        vm.refresh()
+        scan("0456CD")
+        assertEquals(existing.id, vm.uiState.value.visibleKeys.single().id)
+        vm.toggleNfcScan()
+        vm.finishScan(null, "NFC unavailable")
+        assertEquals("NFC unavailable", vm.uiState.value.scanMessage)
+        assertEquals(null, vm.uiState.value.pendingTag)
+    }
+
+    @Test
     fun keyFilters() {
         val vm = KeysViewModel(repo, bus)
         vm.setFilter(KeyFilter.Available)

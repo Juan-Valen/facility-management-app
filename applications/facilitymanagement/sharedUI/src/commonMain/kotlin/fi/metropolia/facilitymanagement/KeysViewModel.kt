@@ -21,11 +21,19 @@ data class KeysUiState(
     val isLoading: Boolean = false,
     val busyIds: Set<String> = emptySet(),
     val nfcScanning: Boolean = false,
+    val pendingTag: String? = null,
+    val scanMessage: String? = null,
+    val localRings: List<KeyItem> = emptyList(),
+    val assignedTags: Map<String, String> = emptyMap(),
 ) {
+    // Front-end assignments last for this KeysViewModel's lifetime.
+    val allKeys: List<KeyItem> get() = (keys + localRings).map { key ->
+        assignedTags[key.id]?.let { key.copy(tag = it) } ?: key
+    }
     val visibleKeys: List<KeyItem>
         get() {
             val q = query.trim()
-            return keys.filter { k ->
+            return allKeys.filter { k ->
                 (q.isEmpty() || k.name.contains(q, true) || k.tag.contains(q, true) || k.area.contains(q, true)) &&
                     when (filter) {
                         KeyFilter.All -> true
@@ -51,8 +59,36 @@ class KeysViewModel(
     fun onQueryChange(query: String) = _uiState.update { it.copy(query = query) }
     fun setFilter(filter: KeyFilter?) = _uiState.update { it.copy(filter = filter ?: KeyFilter.All) }
 
-    // TODO: wire platform NFC (Android NfcAdapter / iOS CoreNFC) via expect/actual
-    fun toggleNfcScan() = _uiState.update { it.copy(nfcScanning = !it.nfcScanning) }
+    fun toggleNfcScan() = _uiState.update {
+        it.copy(nfcScanning = !it.nfcScanning, pendingTag = null, scanMessage = null)
+    }
+
+    fun finishScan(uid: String?, message: String?) = _uiState.update { state ->
+        if (!state.nfcScanning) return@update state
+        val match = state.allKeys.firstOrNull { it.tag.equals(uid, ignoreCase = true) }
+        when {
+            uid.isNullOrBlank() -> state.copy(nfcScanning = false, scanMessage = message)
+            match != null -> state.copy(nfcScanning = false, query = match.tag, filter = KeyFilter.All,
+                scanMessage = "Found ${match.name}")
+            else -> state.copy(nfcScanning = false, pendingTag = uid, query = "", filter = KeyFilter.All)
+        }
+    }
+
+    fun assignTag(keyId: String) = _uiState.update { state ->
+        val tag = state.pendingTag ?: return@update state
+        if (state.allKeys.none { it.id == keyId }) return@update state
+        state.copy(assignedTags = state.assignedTags + (keyId to tag), pendingTag = null, query = tag)
+    }
+
+    fun createRing(name: String) = _uiState.update { state ->
+        val tag = state.pendingTag ?: return@update state
+        if (name.isBlank()) return@update state
+        val id = generateSequence(1) { it + 1 }.map { "local-key-$it" }.first { candidate ->
+            state.allKeys.none { it.id == candidate }
+        }
+        val ring = KeyItem(id, name.trim(), tag, "Local")
+        state.copy(localRings = state.localRings + ring, pendingTag = null, query = tag)
+    }
 
     fun refresh() {
         viewModelScope.launch {
