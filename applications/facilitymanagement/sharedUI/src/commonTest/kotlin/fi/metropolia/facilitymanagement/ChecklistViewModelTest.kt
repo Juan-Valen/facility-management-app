@@ -82,6 +82,18 @@ class ChecklistViewModelTest {
     }
 
     @Test
+    fun photoThatCantUploadStillTicks() {
+        val noPhotos = object : WeCleanRepository by MockRepository() {
+            override suspend fun uploadTaskPhoto(jpeg: ByteArray) =
+                Result.failure<String>(IllegalStateException(fi.metropolia.facilitymanagement.data.repository.SERVER_DOWN))
+        }
+        val vm = vm(noPhotos)
+        vm.attachPhoto(vm.uiState.value.tasks[0], byteArrayOf(1))
+        assertTrue(vm.uiState.value.tasks[0].done)
+        assertEquals("photo_not_sent_ticked", bus.lastKey)
+    }
+
+    @Test
     fun photoProofIsUploadedThenTicked() {
         val vm = vm()
         val jpeg = byteArrayOf(-1, -40, -1, 0)
@@ -118,5 +130,47 @@ class ChecklistViewModelTest {
         assertNull(vm.uiState.value.areaId)
         assertTrue(vm.uiState.value.tasks.isEmpty())
     }
-}
 
+    @Test
+    fun managerAssignsATaskAndCanClearIt() {
+        val vm = vm(perms = Permissions.Manager)
+        val person = vm.uiState.value.staff.first()
+        vm.assign(vm.uiState.value.tasks[0], person)
+        assertEquals(person.name, vm.uiState.value.tasks[0].assignedToName)
+        vm.assign(vm.uiState.value.tasks[0], null)
+        assertEquals(null, vm.uiState.value.tasks[0].assignedToId)
+    }
+
+    @Test
+    fun cleanersCantAssign() {
+        val vm = vm()
+        assertTrue(vm.uiState.value.staff.isEmpty())
+        vm.assign(vm.uiState.value.tasks[0], MockData.people.first())
+        assertEquals(null, vm.uiState.value.tasks[0].assignedToId)
+    }
+
+    @Test
+    fun managerRenamesAndReordersTasks() {
+        val vm = vm(MockRepository(role = Role.Manager), Permissions.Manager)
+        val (a, b) = vm.uiState.value.tasks
+        vm.renameTask(b, "  Mop floors ")
+        vm.moveTask(vm.uiState.value.tasks[1], up = true)
+        assertEquals(listOf(b.id to "Mop floors", a.id to a.title), vm.uiState.value.tasks.take(2).map { it.id to it.title })
+        vm.moveTask(vm.uiState.value.tasks[0], up = true) // already first
+        assertEquals(b.id, vm.uiState.value.tasks[0].id)
+    }
+
+    @Test
+    fun reportAProblemWithAPhotoThenResolveIt() {
+        val vm = vm(MockRepository(role = Role.Manager), Permissions.Manager)
+        var sent = false
+        vm.reportProblem("  Leaking tap ", byteArrayOf(1, 2), onSent = { sent = true })
+        val r = vm.uiState.value.openReports.single()
+        assertTrue(sent)
+        assertEquals("Leaking tap", r.description)
+        assertNotNull(r.photoId)
+        vm.resolveReport(r)
+        assertTrue(vm.uiState.value.openReports.isEmpty())
+        assertTrue(vm.uiState.value.reports.single().resolved)
+    }
+}

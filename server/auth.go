@@ -16,7 +16,9 @@ import (
 const (
 	RoleManager    = "Manager"
 	RoleSupervisor = "Supervisor"
-	RoleWorker     = "Worker" // a cleaner
+	RoleWorker     = "Worker"   // a cleaner
+	RolePending    = "Pending"  // signed in with Entra but not yet approved by a manager: no access
+	RoleInactive   = "Inactive" // deactivated by a manager (offboarding): no access, history kept
 )
 
 // AuthUser is the signed-in user, stored on the request by authMiddleware.
@@ -112,7 +114,8 @@ func resolveUser(ctx context.Context, id Identity) (*AuthUser, error) {
 		if name == "" {
 			name = nameFromEmail(id.Email)
 		}
-		role := RoleWorker
+		// Self-service sign-up is open in the tenant, so a new account gets nothing until a manager sets a role.
+		role := RolePending
 		if Cfg.AuthMode == "dev" {
 			role = Cfg.DevDefaultRole
 		}

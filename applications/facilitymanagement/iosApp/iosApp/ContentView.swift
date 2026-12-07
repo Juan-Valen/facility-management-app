@@ -315,11 +315,8 @@ private final class ChatPhotoPicker: NSObject, @preconcurrency IosPhotoPicker, P
             return
         }
         self.reply = reply
-        if camera {
-            guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
-                finish(nil)
-                return
-            }
+        // No camera (Simulator, some iPads): fall back to the gallery so photo proof still works.
+        if camera && UIImagePickerController.isSourceTypeAvailable(.camera) {
             let picker = UIImagePickerController()
             picker.sourceType = .camera
             picker.delegate = self

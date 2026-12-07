@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -60,19 +61,44 @@ func TestEntraTokenSignsInTheSeededUserAndLinksTheObjectID(t *testing.T) {
 	}
 }
 
-func TestEntraNewPersonStartsAsWorker(t *testing.T) {
+func TestEntraNewPersonWaitsForApproval(t *testing.T) {
 	tc, _ := entraClient(t)
 	c := goodClaims()
 	c["oid"] = "12345678-1234-1234-1234-123456789abc"
 	c["preferred_username"] = "new.person@example.com"
 	c["name"] = "New Person"
+	tc.withToken(signRS256(t, "key-a", testKeys(t)[0], c))
+	// A self-signed-up account sees nothing until a manager approves it.
+	for _, path := range []string{"/api/me", "/api/keys", "/api/shifts", "/api/chat/contacts", "/api/task-photos/1"} {
+		rec := tc.do("", http.MethodGet, path, nil)
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "waiting for a manager") {
+			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+	var id int
+	var role, name string
+	if err := Db.QueryRow(`SELECT user_id, role, name FROM users WHERE email = 'new.person@example.com'`).Scan(&id, &role, &name); err != nil || role != RolePending || name != "New Person" {
+		t.Fatalf("row %q %q (%v)", role, name, err)
+	}
+	// Pending people are not chat contacts and can't be messaged.
+	Cfg.AuthMode = "dev"
+	tc.headers = nil
+	var contacts []ChatUserJSON
+	tc.json(manager, http.MethodGet, "/api/chat/contacts", nil, http.StatusOK, &contacts)
+	for _, p := range contacts {
+		if p.ID == fmt.Sprint(id) {
+			t.Fatal("pending user listed as a contact")
+		}
+	}
+	tc.json(manager, http.MethodPost, "/api/chat/conversations", map[string]string{"participantId": fmt.Sprint(id)}, http.StatusForbidden, nil)
+	// After a manager sets a role, the same token works.
+	tc.json(manager, http.MethodPut, fmt.Sprintf("/api/users/%d/role", id), map[string]string{"role": RoleWorker}, http.StatusNoContent, nil)
+	Cfg.AuthMode = "entra"
 	var me MeJSON
 	tc.withToken(signRS256(t, "key-a", testKeys(t)[0], c)).json("", http.MethodGet, "/api/me", nil, http.StatusOK, &me)
-	if me.Role != RoleWorker || me.Name != "New Person" {
+	if me.Role != RoleWorker {
 		t.Fatalf("me %+v", me)
 	}
-	// Workers can't use manager routes.
-	tc.json("", http.MethodGet, "/api/users", nil, http.StatusForbidden, nil)
 }
 
 func TestLegacyRoutesNeedTheRightRole(t *testing.T) {

@@ -1,10 +1,14 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.data.Me
+import fi.metropolia.facilitymanagement.data.Permissions
+import fi.metropolia.facilitymanagement.data.Role
 import fi.metropolia.facilitymanagement.data.remote.ApiConfig
 import fi.metropolia.facilitymanagement.data.repository.MockRepository
 import fi.metropolia.facilitymanagement.data.settings.AppSettings
 import fi.metropolia.facilitymanagement.data.settings.InMemoryStore
 import fi.metropolia.facilitymanagement.data.settings.ThemeMode
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.pow
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -93,6 +97,22 @@ class SettingsViewModelTest {
         }
         assertTrue(contrast(WeColors.OnAccent, DarkPalette.accent) >= 4.5)
         assertTrue(contrast(WeColors.OnAccent, LightPalette.accent) >= 4.5)
+    }
+
+    @Test
+    fun onlyManagersGetTheTeamLink() {
+        val boss = MutableStateFlow<Me?>(Me("u3", "Juho", role = "Supervisor", permissions = Permissions.forRole(Role.Supervisor)))
+        assertTrue(SettingsViewModel(MockRepository(), AppSettings(store), version = "1", user = boss).uiState.value.canManageTeam)
+        val cleaner = MutableStateFlow<Me?>(Me("u1", "Aino", role = "Worker", permissions = Permissions.forRole(Role.Worker)))
+        assertFalse(SettingsViewModel(MockRepository(role = Role.Worker), AppSettings(store), version = "1", user = cleaner).uiState.value.canManageTeam)
+        // Same phone, manager signs out and a worker signs in: the link goes away.
+        val session = MutableStateFlow<Me?>(Me("u3", "Juho", role = "Manager", permissions = Permissions.forRole(Role.Manager)))
+        val vm = SettingsViewModel(MockRepository(), AppSettings(store), version = "1", user = session)
+        assertTrue(vm.uiState.value.canManageTeam)
+        session.value = null
+        assertFalse(vm.uiState.value.canManageTeam)
+        session.value = Me("u1", "Aino", role = "Worker", permissions = Permissions.forRole(Role.Worker))
+        assertFalse(vm.uiState.value.canManageTeam)
     }
 }
 

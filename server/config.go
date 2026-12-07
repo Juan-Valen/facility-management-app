@@ -51,7 +51,7 @@ func defaultConfig() Config {
 		Port:           "8080",
 		AuthMode:       "dev",
 		DevUserEmail:   "john.doe@example.com",
-		DevDefaultRole: "Manager",
+		DevDefaultRole: "Worker",
 		RateLimitRPS:   20,
 		RateLimitBurst: 60,
 	}

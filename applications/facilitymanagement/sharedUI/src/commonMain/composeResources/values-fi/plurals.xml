@@ -4,4 +4,12 @@
         <item quantity="one">%1$s lukematon viesti</item>
         <item quantity="other">%1$s lukematonta viestiä</item>
     </plurals>
+    <plurals name="orders_unit">
+        <item quantity="one">tilaus</item>
+        <item quantity="other">tilausta</item>
+    </plurals>
+    <plurals name="weekly_x_more_weeks">
+        <item quantity="one">Viikoittain, %1$d viikko lisää</item>
+        <item quantity="other">Viikoittain, %1$d viikkoa lisää</item>
+    </plurals>
 </resources>

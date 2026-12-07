@@ -21,6 +21,13 @@ type NamedQuantity struct {
 	Quantity int    `json:"quantity"`
 }
 
+type AreaProgress struct {
+	AreaID string `json:"areaId"`
+	Name   string `json:"name"`
+	Done   int    `json:"done"`
+	Total  int    `json:"total"`
+}
+
 type DashboardJSON struct {
 	GeneratedAt string `json:"generatedAt"`
 	Tasks       struct {
@@ -28,6 +35,9 @@ type DashboardJSON struct {
 		TotalToday int        `json:"totalToday"`
 		DoneWeek   int        `json:"doneWeek"`
 		Days       []DayValue `json:"days"`
+		// Areas: today's done/total per area, least finished first. People: tasks each person ticked this week.
+		Areas  []AreaProgress  `json:"areas"`
+		People []NamedQuantity `json:"people"`
 	} `json:"tasks"`
 	Supplies struct {
 		UsedWeek      int             `json:"usedWeek"`
@@ -82,6 +92,9 @@ func buildDashboard(ctx context.Context) (DashboardJSON, error) {
 	d.Tasks.Days = days
 	for _, x := range days {
 		d.Tasks.DoneWeek += x.Value
+	}
+	if err := taskBreakdown(ctx, &d); err != nil {
+		return d, err
 	}
 
 	// Supplies: items taken out (orders not rejected) per day, top products, deliveries.
@@ -162,4 +175,46 @@ func dayValues(ctx context.Context, query string) ([]DayValue, error) {
 		list = append(list, v)
 	}
 	return list, rows.Err()
+}
+
+// taskBreakdown fills d.Tasks.Areas and d.Tasks.People.
+func taskBreakdown(ctx context.Context, d *DashboardJSON) error {
+	rows, err := Db.QueryContext(ctx, `SELECT a.area_id::text, a.name, count(r.run_id)::int, count(t.task_id)::int
+		FROM areas a JOIN area_tasks t ON t.area_id = a.area_id AND t.active
+		LEFT JOIN task_runs r ON r.task_id = t.task_id AND r.run_date = CURRENT_DATE
+		GROUP BY a.area_id, a.name ORDER BY count(r.run_id)::float / count(t.task_id), a.name`)
+	if err != nil {
+		return err
+	}
+	d.Tasks.Areas = []AreaProgress{}
+	for rows.Next() {
+		var a AreaProgress
+		if err := rows.Scan(&a.AreaID, &a.Name, &a.Done, &a.Total); err != nil {
+			rows.Close()
+			return err
+		}
+		d.Tasks.Areas = append(d.Tasks.Areas, a)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	rows, err = Db.QueryContext(ctx, `SELECT u.name, count(*)::int AS n FROM task_runs r
+		JOIN area_tasks t ON t.task_id = r.task_id AND t.active
+		JOIN users u ON u.user_id = r.done_by
+		WHERE r.run_date >= CURRENT_DATE - 6
+		GROUP BY u.user_id, u.name ORDER BY n DESC, u.name`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	d.Tasks.People = []NamedQuantity{}
+	for rows.Next() {
+		var n NamedQuantity
+		if err := rows.Scan(&n.Name, &n.Quantity); err != nil {
+			return err
+		}
+		d.Tasks.People = append(d.Tasks.People, n)
+	}
+	return rows.Err()
 }

@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import fi.metropolia.facilitymanagement.data.Area
 import fi.metropolia.facilitymanagement.data.Dates
+import fi.metropolia.facilitymanagement.data.Me
 import fi.metropolia.facilitymanagement.data.Permissions
 import fi.metropolia.facilitymanagement.data.UserSummary
 import fi.metropolia.facilitymanagement.data.remote.NewShiftRequest
@@ -32,6 +33,10 @@ data class PlanShiftForm(
     val endTime: String = "16:00",
     val areaId: String? = null,
     val notes: String = "",
+    /** Create only: also plan it on the next N weeks (0–12). */
+    val repeatWeeks: Int = 0,
+    /** The shift being edited; null = planning a new one. */
+    val editingId: String? = null,
     val saving: Boolean = false,
     val error: UiText? = null,
 ) {
@@ -94,6 +99,7 @@ class ShiftsViewModel(
     /** Source of "today" (epoch day). Re-read on resume so the calendar is right after midnight. */
     private val todayEpochDay: () -> Long = ::currentLocalEpochDay,
     permissions: StateFlow<Permissions> = AppGraph.user.permissions,
+    private val me: StateFlow<Me?> = AppGraph.user.me,
 ) : ViewModel() {
 
     private var today = Dates.isoOf(todayEpochDay())
@@ -116,12 +122,15 @@ class ShiftsViewModel(
     }
 
     // Planning (managers)
-    fun openPlanForm() {
+    fun openPlanForm(edit: Shift? = null) {
         val s = _uiState.value
         if (!s.canPlan) return
-        _uiState.update { it.copy(planForm = PlanShiftForm(date = maxOf(s.selectedDate, today))) }
+        val form = edit?.let {
+            PlanShiftForm(it.date, it.title, it.employeeId.ifEmpty { null }, it.type, it.startTime, it.endTime, it.areaId, it.notes, editingId = it.id)
+        } ?: PlanShiftForm(date = maxOf(s.selectedDate, today))
+        _uiState.update { it.copy(planForm = form) }
         viewModelScope.launch {
-            if (_uiState.value.staff.isEmpty()) repository.getUsers().onSuccess { list -> _uiState.update { it.copy(staff = list) } }
+            if (_uiState.value.staff.isEmpty()) repository.getUsers().onSuccess { list -> _uiState.update { it.copy(staff = list.filter { p -> p.role in TeamRoles.active }) } }
             if (_uiState.value.areas.isEmpty()) repository.getAreas().onSuccess { list -> _uiState.update { it.copy(areas = list) } }
         }
     }
@@ -136,17 +145,36 @@ class ShiftsViewModel(
         if (!_uiState.value.canPlan || !form.canSave) return
         _uiState.update { it.copy(planForm = form.copy(saving = true)) }
         viewModelScope.launch {
-            repository.createShift(
-                NewShiftRequest(form.date, form.title.trim(), form.employeeId!!, form.type.name, form.startTime, form.endTime,
-                    form.areaId, form.notes.trim())
-            ).onSuccess { shift ->
+            val request = NewShiftRequest(form.date, form.title.trim(), form.employeeId!!, form.type.name, form.startTime, form.endTime,
+                form.areaId, form.notes.trim(), repeatWeeks = if (form.editingId == null) form.repeatWeeks else 0)
+            val id = form.editingId
+            (if (id == null) repository.createShift(request) else repository.updateShift(id, request)).onSuccess { shift ->
                 _uiState.update { s ->
-                    s.copy(planForm = null, shiftsByDate = s.shiftsByDate + (shift.date to (s.shiftsByDate[shift.date].orEmpty() + shift)))
+                    val others = s.shiftsByDate.mapValues { (_, list) -> list.filterNot { it.id == shift.id } }
+                    s.copy(planForm = null, shiftsByDate = others + (shift.date to (others[shift.date].orEmpty() + shift)))
                 }
-                messages.show(text(Res.string.shift_planned_for_x, shift.employee))
+                if (request.repeatWeeks > 0) refresh() // the copies on later weeks
+                messages.show(text(if (id == null) Res.string.shift_planned_for_x else Res.string.shift_updated_for_x, shift.employee))
             }.onFailure { e ->
                 _uiState.update { s -> s.copy(planForm = s.planForm?.copy(saving = false, error = e.messageOr(text(Res.string.couldn_t_save_the_shift)))) }
             }
+        }
+    }
+
+    /** Your own shift today, not finished: clock in, then out. */
+    fun canClock(shift: Shift): Boolean =
+        shift.employeeId.isNotEmpty() && shift.employeeId == me.value?.id && shift.date == _uiState.value.today && shift.clockedOutAt == null
+
+    fun clock(shift: Shift) {
+        if (!canClock(shift)) return
+        val out = shift.clockedInAt != null
+        viewModelScope.launch {
+            repository.clockShift(shift.id, out)
+                .onSuccess { updated ->
+                    _uiState.update { s -> s.copy(shiftsByDate = s.shiftsByDate + (updated.date to s.shiftsByDate[updated.date].orEmpty().map { if (it.id == updated.id) updated else it })) }
+                    messages.show(text(if (out) Res.string.clocked_out else Res.string.clocked_in))
+                }
+                .onFailure { messages.show(text(Res.string.couldn_t_save_x, reason(it))) }
         }
     }
 

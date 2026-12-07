@@ -43,8 +43,15 @@ class RetrofitRepository(private val service: WeCleanService = RetrofitClient.cr
 
     override suspend fun getMe() = call { service.getMe() }
     override suspend fun getUsers() = call { service.getUsers() }
+    override suspend fun getRoleChanges() = call { service.getRoleChanges() }
+    override suspend fun setUserRole(userId: String, role: String) = call<Unit> {
+        val r = service.setUserRole(userId, fi.metropolia.facilitymanagement.data.remote.RoleRequest(role))
+        if (!r.isSuccessful) throw ApiHttpException(r.code(), r.errorBody()?.string())
+    }
     override suspend fun getShifts(from: String, to: String) = call { service.getShifts(from, to) }
     override suspend fun createShift(request: NewShiftRequest) = call { service.createShift(request) }
+    override suspend fun updateShift(id: String, request: NewShiftRequest) = call { service.updateShift(id, request) }
+    override suspend fun clockShift(id: String, out: Boolean) = call { if (out) service.clockOut(id) else service.clockIn(id) }
     override suspend fun deleteShift(id: String) = call<Unit> {
         val r = service.deleteShift(id)
         if (!r.isSuccessful) throw ApiHttpException(r.code(), r.errorBody()?.string())
@@ -106,7 +113,11 @@ class RetrofitRepository(private val service: WeCleanService = RetrofitClient.cr
     }
 
     override suspend fun getChecklist(areaId: String, date: String?) = call { service.getChecklist(areaId, date) }
+    override suspend fun assignTask(taskId: String, userId: String?) =
+        call { service.assignTask(taskId, fi.metropolia.facilitymanagement.data.remote.AssignTaskRequest(userId)) }
     override suspend fun addAreaTask(areaId: String, title: String) = call { service.addAreaTask(areaId, AddTaskRequest(title)) }
+    override suspend fun editAreaTask(taskId: String, title: String?, move: String?) =
+        call { service.editAreaTask(taskId, fi.metropolia.facilitymanagement.data.remote.EditTaskRequest(title, move)) }
     override suspend fun removeAreaTask(taskId: String) = call<Unit> {
         val r = service.removeAreaTask(taskId)
         if (!r.isSuccessful) throw ApiHttpException(r.code(), r.errorBody()?.string())
@@ -114,6 +125,10 @@ class RetrofitRepository(private val service: WeCleanService = RetrofitClient.cr
     override suspend fun tickTask(taskId: String, date: String, note: String?, photoId: String?) =
         call { service.tickTask(taskId, TickTaskRequest(date, note, photoId)) }
     override suspend fun untickTask(taskId: String, date: String) = call { service.untickTask(taskId, date) }
+    override suspend fun getReports(areaId: String) = call { service.getReports(areaId) }
+    override suspend fun createReport(areaId: String, description: String, photoId: String?) =
+        call { service.createReport(areaId, fi.metropolia.facilitymanagement.data.remote.NewReportRequest(description, photoId)) }
+    override suspend fun resolveReport(id: String) = call { service.resolveReport(id) }
     override suspend fun uploadTaskPhoto(jpeg: ByteArray) =
         call { service.uploadTaskPhoto(jpeg.toRequestBody("image/jpeg".toMediaType())).photoId }
     override suspend fun downloadTaskPhoto(photoId: String) = call { service.downloadTaskPhoto(photoId).use { it.bytes() } }

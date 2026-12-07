@@ -26,6 +26,8 @@ data class MainUiState(
     val showSuggestedOrder: Boolean = false,
     /** Managers' dashboard (part 11). */
     val showDashboard: Boolean = false,
+    /** Team & access (managers): from Settings or the dashboard. */
+    val showTeam: Boolean = false,
     /** Checklist of this area: full screen from an area card. */
     val checklistAreaId: String? = null,
 )
@@ -36,7 +38,7 @@ class MainViewModel : ViewModel() {
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
     fun selectTab(tab: MainTab) = _uiState.update {
-        it.copy(selectedTab = tab, showCart = false, showNfc = false, showSettings = false, checklistAreaId = null, showSuggestedOrder = false, showDashboard = false)
+        it.copy(selectedTab = tab, showCart = false, showNfc = false, showSettings = false, checklistAreaId = null, showSuggestedOrder = false, showDashboard = false, showTeam = false)
     }
     fun openChecklist(areaId: String) = _uiState.update { it.copy(selectedTab = MainTab.Areas, checklistAreaId = areaId) }
     fun closeChecklist() = _uiState.update { it.copy(checklistAreaId = null) }
@@ -48,6 +50,8 @@ class MainViewModel : ViewModel() {
     fun closeSuggestedOrder() = _uiState.update { it.copy(showSuggestedOrder = false) }
     fun openDashboard() = _uiState.update { it.copy(showDashboard = true, showSettings = false) }
     fun closeDashboard() = _uiState.update { it.copy(showDashboard = false) }
+    fun openTeam() = _uiState.update { it.copy(showTeam = true) }
+    fun closeTeam() = _uiState.update { it.copy(showTeam = false) }
     fun openNfc() = _uiState.update { it.copy(selectedTab = MainTab.Keys, showNfc = true, showCart = false) }
     fun closeNfc() = _uiState.update { it.copy(showNfc = false) }
 }

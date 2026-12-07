@@ -29,7 +29,6 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 
 /** Online/offline state for the banner ("Offline – changes will sync"). */
@@ -166,8 +165,20 @@ class OfflineRepository(
         load<Map<String, List<Shift>>>("shifts")?.filterKeys { it in from..to }?.values?.flatten()
     }
 
-    override suspend fun createShift(request: NewShiftRequest) = onlineOnly { server.createShift(request) }
-    override suspend fun deleteShift(id: String) = onlineOnly { server.deleteShift(id) }
+    /** Puts the server's copy of a written shift in the cache ([shift] null: deleted). */
+    // shortcut: repeatWeeks copies only appear after the next online getShifts.
+    private fun keepShift(id: String, shift: Shift?) {
+        val days = load<Map<String, List<Shift>>>("shifts") ?: return
+        val rest = days.mapValues { (_, list) -> list.filterNot { it.id == id } }
+        keep("shifts", if (shift == null) rest else rest + (shift.date to rest[shift.date].orEmpty() + shift))
+    }
+
+    override suspend fun createShift(request: NewShiftRequest) = onlineOnly { server.createShift(request).onSuccess { keepShift(it.id, it) } }
+    override suspend fun updateShift(id: String, request: NewShiftRequest) = onlineOnly { server.updateShift(id, request).onSuccess { keepShift(id, it) } }
+    override suspend fun clockShift(id: String, out: Boolean) = onlineOnly { server.clockShift(id, out).onSuccess { keepShift(id, it) } }
+    override suspend fun deleteShift(id: String) = onlineOnly { server.deleteShift(id).onSuccess { keepShift(id, null) } }
+    override suspend fun setUserRole(userId: String, role: String) = onlineOnly { server.setUserRole(userId, role) }
+    override suspend fun getRoleChanges() = onlineOnly { server.getRoleChanges() }
 
     // ---- Products ----
 
@@ -289,6 +300,8 @@ class OfflineRepository(
 
     override suspend fun addAreaTask(areaId: String, title: String) = onlineOnly { server.addAreaTask(areaId, title).onSuccess(::keepChecklist) }
     override suspend fun removeAreaTask(taskId: String) = onlineOnly { server.removeAreaTask(taskId) }
+    override suspend fun editAreaTask(taskId: String, title: String?, move: String?) = onlineOnly { server.editAreaTask(taskId, title, move).onSuccess(::keepChecklist) }
+    override suspend fun assignTask(taskId: String, userId: String?) = onlineOnly { server.assignTask(taskId, userId).onSuccess(::keepChecklist) }
 
     private fun markLocally(taskId: String, date: String, done: Boolean): Result<Checklist> {
         val c = cachedChecklistWith(taskId, date) ?: failOffline()
@@ -318,6 +331,9 @@ class OfflineRepository(
 
     override suspend fun uploadTaskPhoto(jpeg: ByteArray) = onlineOnly { server.uploadTaskPhoto(jpeg) }
     override suspend fun downloadTaskPhoto(photoId: String) = onlineOnly { server.downloadTaskPhoto(photoId) }
+    override suspend fun getReports(areaId: String) = onlineOnly { server.getReports(areaId) }
+    override suspend fun createReport(areaId: String, description: String, photoId: String?) = onlineOnly { server.createReport(areaId, description, photoId) }
+    override suspend fun resolveReport(id: String) = onlineOnly { server.resolveReport(id) }
 
     // ---- Keys ----
 
@@ -379,14 +395,3 @@ class OfflineRepository(
         const val QUEUED = "QUEUED"
     }
 }
-
-/** For the banner: "Offline – 2 changes will sync". */
-fun Connectivity.bannerText(): kotlinx.coroutines.flow.Flow<String?> =
-    offline.map { it }.let { kotlinx.coroutines.flow.combine(offline, pendingChanges) { off, n ->
-        when {
-            off && n > 0 -> "Offline – $n change(s) will sync"
-            off -> "Offline – showing saved data"
-            n > 0 -> "Syncing $n change(s)…"
-            else -> null
-        }
-    } }

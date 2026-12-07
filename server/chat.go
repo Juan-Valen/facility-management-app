@@ -69,7 +69,7 @@ func chatUser(id int, name, role string) ChatUserJSON {
 
 // canChat: Managers and Supervisors talk with everyone; Workers don't chat with other Workers.
 func canChat(a, b string) bool {
-	return !(a == RoleWorker && b == RoleWorker)
+	return b != RolePending && b != RoleInactive && !(a == RoleWorker && b == RoleWorker)
 }
 
 const messageColumns = `m.message_id, m.conversation_id, m.sender_id, m.text,
@@ -155,7 +155,7 @@ func chatContactsHandler(c *echo.Context) error {
 	ctx, cancel := dbCtx(c)
 	defer cancel()
 	rows, err := Db.QueryContext(ctx, `SELECT user_id, name, role FROM users
-		WHERE user_id <> $1 AND ($2 <> 'Worker' OR role <> 'Worker')
+		WHERE user_id <> $1 AND role NOT IN ('Pending', 'Inactive') AND ($2 <> 'Worker' OR role <> 'Worker')
 		ORDER BY CASE role WHEN 'Manager' THEN 0 WHEN 'Supervisor' THEN 1 ELSE 2 END, name`, u.ID, u.Role)
 	if err != nil {
 		return internalError(c, err)

@@ -1,5 +1,6 @@
 package fi.metropolia.facilitymanagement.data.remote.retrofit
 
+import retrofit2.http.PATCH
 import fi.metropolia.facilitymanagement.data.Area
 import fi.metropolia.facilitymanagement.data.AreaStats
 import fi.metropolia.facilitymanagement.data.Cart
@@ -69,8 +70,23 @@ interface WeCleanService {
     @GET(Endpoints.USERS)
     suspend fun getUsers(): List<UserSummary>
 
+    @GET(Endpoints.ROLE_CHANGES)
+    suspend fun getRoleChanges(): List<fi.metropolia.facilitymanagement.data.RoleChange>
+
+    @PUT("users/{id}/role")
+    suspend fun setUserRole(@Path("id") id: String, @Body request: fi.metropolia.facilitymanagement.data.remote.RoleRequest): Response<Unit>
+
     @POST(Endpoints.SHIFTS)
     suspend fun createShift(@Body request: NewShiftRequest): Shift
+
+    @POST("shifts/{id}/clock-in")
+    suspend fun clockIn(@Path("id") id: String): Shift
+
+    @POST("shifts/{id}/clock-out")
+    suspend fun clockOut(@Path("id") id: String): Shift
+
+    @PUT("shifts/{id}")
+    suspend fun updateShift(@Path("id") id: String, @Body request: NewShiftRequest): Shift
 
     @DELETE("shifts/{id}")
     suspend fun deleteShift(@Path("id") id: String): Response<Unit>
@@ -176,6 +192,12 @@ interface WeCleanService {
     @DELETE("tasks/{id}")
     suspend fun removeAreaTask(@Path("id") taskId: String): Response<Unit>
 
+    @PATCH("tasks/{id}")
+    suspend fun editAreaTask(@Path("id") taskId: String, @Body request: fi.metropolia.facilitymanagement.data.remote.EditTaskRequest): Checklist
+
+    @PUT("tasks/{id}/assignee")
+    suspend fun assignTask(@Path("id") taskId: String, @Body request: fi.metropolia.facilitymanagement.data.remote.AssignTaskRequest): Checklist
+
     @POST("tasks/{id}/done")
     suspend fun tickTask(@Path("id") taskId: String, @Body request: TickTaskRequest): Checklist
 
@@ -187,6 +209,15 @@ interface WeCleanService {
 
     @GET("task-photos/{id}")
     suspend fun downloadTaskPhoto(@Path("id") id: String): ResponseBody
+
+    @GET("areas/{id}/reports")
+    suspend fun getReports(@Path("id") areaId: String): List<fi.metropolia.facilitymanagement.data.ProblemReport>
+
+    @POST("areas/{id}/reports")
+    suspend fun createReport(@Path("id") areaId: String, @Body request: fi.metropolia.facilitymanagement.data.remote.NewReportRequest): fi.metropolia.facilitymanagement.data.ProblemReport
+
+    @POST("reports/{id}/resolve")
+    suspend fun resolveReport(@Path("id") id: String): fi.metropolia.facilitymanagement.data.ProblemReport
 
     @GET(Endpoints.KEYS)
     suspend fun getKeys(): List<KeyItem>

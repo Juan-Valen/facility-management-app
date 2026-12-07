@@ -1,6 +1,7 @@
 package fi.metropolia.facilitymanagement
 
 import fi.metropolia.facilitymanagement.resources.*
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,7 +40,7 @@ import fi.metropolia.facilitymanagement.data.ShiftType
 internal fun PlanShiftDialog(state: ShiftsUiState, form: PlanShiftForm, vm: ShiftsViewModel) {
     AlertDialog(
         onDismissRequest = { if (!form.saving) vm.closePlanForm() },
-        title = { Text(stringResource(Res.string.plan_shift_x, localShortLabel(form.date))) },
+        title = { Text(stringResource(if (form.editingId == null) Res.string.plan_shift_x else Res.string.edit_shift_x, localShortLabel(form.date))) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -56,7 +57,14 @@ internal fun PlanShiftDialog(state: ShiftsUiState, form: PlanShiftForm, vm: Shif
                     ShiftType.entries.forEach { type ->
                         FilterChip(
                             selected = form.type == type, onClick = { vm.updatePlanForm { it.copy(type = type) } },
-                            label = { Text(type.name, fontSize = 13.sp) }, modifier = Modifier.heightIn(min = 48.dp),
+                            label = {
+                                val name = when (type) {
+                                    ShiftType.Normal -> Res.string.normal
+                                    ShiftType.Training -> Res.string.training
+                                    ShiftType.Hazardous -> Res.string.hazardous
+                                }
+                                Text(stringResource(name), fontSize = 13.sp)
+                            }, modifier = Modifier.heightIn(min = 48.dp),
                         )
                     }
                 }
@@ -79,6 +87,12 @@ internal fun PlanShiftDialog(state: ShiftsUiState, form: PlanShiftForm, vm: Shif
                     options = listOf<Pair<String?, String>>(null to stringResource(Res.string.no_area)) + state.areas.map { it.id to it.name },
                     onPick = { id -> vm.updatePlanForm { it.copy(areaId = id) } },
                 )
+                if (form.editingId == null) Picker(
+                    label = stringResource(Res.string.repeat),
+                    selected = if (form.repeatWeeks == 0) stringResource(Res.string.does_not_repeat) else pluralStringResource(Res.plurals.weekly_x_more_weeks, form.repeatWeeks, form.repeatWeeks),
+                    options = (0..12).map { n -> n to if (n == 0) stringResource(Res.string.does_not_repeat) else pluralStringResource(Res.plurals.weekly_x_more_weeks, n, n) },
+                    onPick = { n -> vm.updatePlanForm { it.copy(repeatWeeks = n) } },
+                )
                 OutlinedTextField(
                     value = form.notes, onValueChange = { v -> vm.updatePlanForm { it.copy(notes = v.take(1000)) } },
                     label = { Text(stringResource(Res.string.notes_optional)) }, modifier = Modifier.fillMaxWidth(),
@@ -96,10 +110,11 @@ internal fun PlanShiftDialog(state: ShiftsUiState, form: PlanShiftForm, vm: Shif
 @Composable
 private fun <T> Picker(label: String, selected: String?, options: List<Pair<T, String>>, onPick: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
+    val notChosen = stringResource(Res.string.not_chosen)
     Box {
         OutlinedButton(
             onClick = { open = true },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { contentDescription = "$label: ${selected ?: "not chosen"}" },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { contentDescription = "$label: ${selected ?: notChosen}" },
         ) {
             Text(selected ?: label, color = if (selected == null) WeColors.Muted else WeColors.Ink, modifier = Modifier.weight(1f))
             Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = WeColors.Muted)

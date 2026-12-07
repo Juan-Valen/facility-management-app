@@ -28,7 +28,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
-import fi.metropolia.facilitymanagement.data.offline.bannerText
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
 import kotlinx.coroutines.flow.flowOf
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -80,6 +81,7 @@ fun App(onSignOut: (() -> Unit)? = null) {
     val nfcVm: NfcViewModel = viewModel { NfcViewModel() }
     val settingsVm: SettingsViewModel = viewModel { SettingsViewModel() }
     val checklistVm: ChecklistViewModel = viewModel { ChecklistViewModel() }
+    val teamVm: TeamViewModel = viewModel { TeamViewModel() }
     val themeMode by Settings.app.themeMode.collectAsState()
 
     val nav by mainVm.uiState.collectAsState()
@@ -101,6 +103,7 @@ fun App(onSignOut: (() -> Unit)? = null) {
     PlatformBackHandler(enabled = nav.showDashboard) { mainVm.closeDashboard() }
     PlatformBackHandler(enabled = nav.showSuggestedOrder) { mainVm.closeSuggestedOrder(); suppliesVm.refresh() }
     PlatformBackHandler(enabled = nav.showSettings) { mainVm.closeSettings() }
+    PlatformBackHandler(enabled = nav.showTeam) { mainVm.closeTeam() }
     PlatformBackHandler(enabled = nav.checklistAreaId != null) { checklistVm.close(); mainVm.closeChecklist(); areasVm.refresh() }
     PlatformBackHandler(enabled = nav.showNfc) { mainVm.closeNfc(); keysVm.refresh() }
 
@@ -129,21 +132,34 @@ fun App(onSignOut: (() -> Unit)? = null) {
 
     // Offline mode: retry queued writes every 15 s while open; tell the user about refused ones.
     val connectivity = AppGraph.connectivity
-    val offlineBanner by remember(connectivity) { connectivity?.bannerText() ?: flowOf(null) }.collectAsState(null)
+    val isOffline by remember(connectivity) { connectivity?.offline ?: flowOf(false) }.collectAsState(false)
+    val pending by remember(connectivity) { connectivity?.pendingChanges ?: flowOf(0) }.collectAsState(0)
+    val offlineBanner = when {
+        isOffline && pending > 0 -> stringResource(Res.string.offline_changes_x, pending)
+        isOffline -> stringResource(Res.string.offline_saved_data)
+        pending > 0 -> stringResource(Res.string.syncing_x, pending)
+        else -> null
+    }
+    val syncScope = rememberCoroutineScope()
+    suspend fun syncOnce() {
+        connectivity ?: return
+        val wasOffline = connectivity.offline.value
+        Crash.guard("offline sync") {
+            if (wasOffline) AppGraph.repository.isReachable() // clears the flag once the server answers
+            if (connectivity.pendingChanges.value > 0) connectivity.syncNow()
+        }
+        if (wasOffline && !connectivity.offline.value) {
+            // Back online: reload the screens so they show the server's data again.
+            shiftsVm.refresh(); suppliesVm.refresh(); areasVm.refresh(); keysVm.refresh()
+            if (nav.checklistAreaId != null) checklistVm.refresh()
+        }
+    }
     LaunchedEffect(connectivity, lifecycle) {
         connectivity ?: return@LaunchedEffect
         launch { connectivity.problems.collect { AppGraph.messages.show(it) } }
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                val wasOffline = connectivity.offline.value
-                Crash.guard("offline sync") {
-                    if (wasOffline) AppGraph.repository.isReachable() // clears the flag once the server answers
-                    if (connectivity.pendingChanges.value > 0) connectivity.syncNow()
-                }
-                if (wasOffline && !connectivity.offline.value) {
-                    // Back online: reload the screens so they show the server's data again.
-                    shiftsVm.refresh(); suppliesVm.refresh(); areasVm.refresh(); keysVm.refresh()
-                }
+                syncOnce()
                 delay(15_000)
             }
         }
@@ -185,7 +201,8 @@ fun App(onSignOut: (() -> Unit)? = null) {
                     cartCount = cartCount,
                     onRefresh = {
                         scope.launch { AppGraph.user.load(AppGraph.repository) }
-                        if (nav.showDashboard) dashboardVm.load()
+                        if (nav.showTeam) teamVm.load()
+                        else if (nav.showDashboard) dashboardVm.load()
                         else when (nav.selectedTab) {
                             MainTab.Shifts -> shiftsVm.refresh()
                             MainTab.Supplies -> suppliesVm.refresh()
@@ -204,7 +221,11 @@ fun App(onSignOut: (() -> Unit)? = null) {
                     MainTab.entries.forEach { tab ->
                         NavigationBarItem(
                             selected = nav.selectedTab == tab,
-                            onClick = { mainVm.selectTab(tab) },
+                            onClick = {
+                                // Leaving the checklist by tab skips its back handler: refresh the areas' done counts too.
+                                if (nav.checklistAreaId != null) { checklistVm.close(); areasVm.refresh() }
+                                mainVm.selectTab(tab)
+                            },
                             icon = {
                                 val badge = when (tab) {
                                     MainTab.Chats -> chatUnread
@@ -234,17 +255,21 @@ fun App(onSignOut: (() -> Unit)? = null) {
             }
         ) { innerPadding ->
             Column(Modifier.fillMaxSize().padding(innerPadding)) {
-            offlineBanner?.let { OfflineBanner(it) }
+            offlineBanner?.let { OfflineBanner(it, onClick = { syncScope.launch { syncOnce() } }) }
             Box(Modifier.fillMaxSize()) {
                 when {
+                    // Only managers/supervisors; if the role is taken away while open, the page closes.
+                    nav.showTeam && permissions.approveOrders -> TeamScreen(teamVm, onBack = mainVm::closeTeam)
                     nav.showDashboard -> DashboardScreen(
                         dashboardVm,
                         onBack = mainVm::closeDashboard,
                         onOpenSuggestedOrder = { mainVm.closeDashboard(); mainVm.openSuggestedOrder() },
                         onOpenApprovals = { mainVm.closeDashboard(); mainVm.openCart() },
+                        onOpenTeam = if (permissions.approveOrders) mainVm::openTeam else null,
                         onOpenKeys = { mainVm.closeDashboard(); keysVm.setFilter(KeyFilter.Overdue.takeIf { (dashboardVm.uiState.value.dashboard?.keys?.overdue ?: 0) > 0 }); mainVm.selectTab(MainTab.Keys) },
                     )
-                    nav.showSettings -> SettingsScreen(settingsVm, onBack = mainVm::closeSettings, onSignOut = onSignOut)
+                    nav.showSettings -> SettingsScreen(settingsVm, onBack = mainVm::closeSettings, onSignOut = onSignOut,
+                        onOpenTeam = { if (permissions.approveOrders) mainVm.openTeam() })
                     nav.showCart -> CartScreen(suppliesVm, onBack = mainVm::closeCart)
                     nav.showSuggestedOrder -> SuggestedOrderScreen(suggestedOrderVm, onBack = { mainVm.closeSuggestedOrder(); suppliesVm.refresh() })
                     nav.showNfc -> NfcScreen(nfcVm, onBack = { mainVm.closeNfc(); keysVm.refresh() })
@@ -270,13 +295,15 @@ fun App(onSignOut: (() -> Unit)? = null) {
 
 /** "Offline – changes will sync" strip under the header; read out by TalkBack/VoiceOver when it changes. */
 @Composable
-internal fun OfflineBanner(text: String) {
+internal fun OfflineBanner(text: String, onClick: (() -> Unit)? = null) {
     Text(
         text,
         color = WeColors.PurpleFg,
         fontSize = 13.sp,
         fontWeight = FontWeight.Medium,
-        modifier = Modifier.fillMaxWidth().background(WeColors.PurpleBg).padding(horizontal = 16.dp, vertical = 8.dp)
+        modifier = Modifier.fillMaxWidth().background(WeColors.PurpleBg)
+            .then(if (onClick != null) Modifier.heightIn(min = 48.dp).clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
     )
 }

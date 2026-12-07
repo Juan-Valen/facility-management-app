@@ -22,9 +22,13 @@ class BackendRepository(private val server: WeCleanRepository) : WeCleanReposito
 
     override suspend fun getMe() = server.getMe().explained()
     override suspend fun getUsers() = server.getUsers().explained()
+    override suspend fun setUserRole(userId: String, role: String) = server.setUserRole(userId, role).explained()
+    override suspend fun getRoleChanges() = server.getRoleChanges().explained()
 
     override suspend fun getShifts(from: String, to: String) = server.getShifts(from, to).explained()
     override suspend fun createShift(request: NewShiftRequest) = server.createShift(request).explained()
+    override suspend fun updateShift(id: String, request: NewShiftRequest) = server.updateShift(id, request).explained()
+    override suspend fun clockShift(id: String, out: Boolean) = server.clockShift(id, out).explained()
     override suspend fun deleteShift(id: String) = server.deleteShift(id).explained()
 
     override suspend fun searchProducts(query: String, status: StockStatus?) = server.searchProducts(query, status).explained()
@@ -59,11 +63,16 @@ class BackendRepository(private val server: WeCleanRepository) : WeCleanReposito
     override suspend fun getChecklist(areaId: String, date: String?) = server.getChecklist(areaId, date).explained()
     override suspend fun addAreaTask(areaId: String, title: String) = server.addAreaTask(areaId, title).explained()
     override suspend fun removeAreaTask(taskId: String) = server.removeAreaTask(taskId).explained()
+    override suspend fun editAreaTask(taskId: String, title: String?, move: String?) = server.editAreaTask(taskId, title, move).explained()
+    override suspend fun assignTask(taskId: String, userId: String?) = server.assignTask(taskId, userId).explained()
     override suspend fun tickTask(taskId: String, date: String, note: String?, photoId: String?) =
         server.tickTask(taskId, date, note, photoId).explained()
     override suspend fun untickTask(taskId: String, date: String) = server.untickTask(taskId, date).explained()
     override suspend fun uploadTaskPhoto(jpeg: ByteArray) = server.uploadTaskPhoto(jpeg).explained()
     override suspend fun downloadTaskPhoto(photoId: String) = server.downloadTaskPhoto(photoId).explained()
+    override suspend fun getReports(areaId: String) = server.getReports(areaId).explained()
+    override suspend fun createReport(areaId: String, description: String, photoId: String?) = server.createReport(areaId, description, photoId).explained()
+    override suspend fun resolveReport(id: String) = server.resolveReport(id).explained()
 
     override suspend fun getKeys() = server.getKeys().explained()
     override suspend fun checkoutKey(keyId: String, clientId: String?) = server.checkoutKey(keyId, clientId).explained()

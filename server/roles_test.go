@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -27,6 +28,7 @@ func TestWorkersCannotUseManagerEndpoints(t *testing.T) {
 	}{
 		{http.MethodPost, "/api/shifts", shift},
 		{http.MethodDelete, "/api/shifts/1", nil},
+		{http.MethodPut, "/api/shifts/1", shift},
 		{http.MethodPut, "/api/keys/1/tag", map[string]string{"uid": "04AABBCCDDEEFF"}},
 		{http.MethodPost, "/api/products", map[string]any{"barcode": "1234567890128", "name": "X", "stock": 1}},
 		{http.MethodGet, "/api/orders/pending", nil},
@@ -108,4 +110,51 @@ func TestManagersChangeRoles(t *testing.T) {
 		t.Fatalf("%+v", me)
 	}
 	tc.json(manager, http.MethodPut, "/api/users/"+userID(t, manager)+"/role", map[string]string{"role": "Worker"}, http.StatusForbidden, nil)
+}
+
+func TestRoleGuardrailsAuditAndDeactivation(t *testing.T) {
+	tc := newTestClient(t)
+	const supervisor = "jane.smith@example.com" // seeded Supervisor
+	const alice = "alice.williams@example.com" // seeded Worker
+	bob := userID(t, worker)
+	put := func(as, id, role string, want int) {
+		t.Helper()
+		tc.json(as, http.MethodPut, "/api/users/"+id+"/role", map[string]string{"role": role}, want, nil)
+	}
+	// Supervisors manage workers but can't hand out (or take away) Manager.
+	put(supervisor, bob, RoleManager, http.StatusForbidden)
+	put(supervisor, bob, RoleSupervisor, http.StatusNoContent)
+	put(supervisor, userID(t, manager), RoleWorker, http.StatusForbidden)
+	// A Manager can; then the two managers can't both be removed.
+	put(manager, bob, RoleManager, http.StatusNoContent)
+	put(worker, userID(t, manager), RoleWorker, http.StatusNoContent) // bob (now Manager) demotes john
+	put(manager, bob, RoleWorker, http.StatusForbidden)                // john is a Worker now
+	// Deactivation removes access but keeps the account; reactivation restores it.
+	aliceID := userID(t, alice)
+	put(worker, aliceID, RoleInactive, http.StatusNoContent)
+	rec := tc.do(alice, http.MethodGet, "/api/me", nil)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "deactivated") {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	var contacts []ChatUserJSON
+	tc.json(worker, http.MethodGet, "/api/chat/contacts", nil, http.StatusOK, &contacts)
+	for _, p := range contacts {
+		if p.ID == aliceID {
+			t.Fatal("inactive user listed as a contact")
+		}
+	}
+	put(worker, aliceID, RoleWorker, http.StatusNoContent)
+	tc.json(alice, http.MethodGet, "/api/me", nil, http.StatusOK, nil)
+	// Audit log, newest first, and the person was told.
+	var log []RoleChangeJSON
+	tc.json(worker, http.MethodGet, "/api/users/role-changes", nil, http.StatusOK, &log)
+	if len(log) != 5 || log[0].NewRole != RoleWorker || log[0].OldRole != RoleInactive || log[0].ChangedBy != "Bob Johnson" {
+		t.Fatalf("%+v", log)
+	}
+	tc.json(alice, http.MethodGet, "/api/users/role-changes", nil, http.StatusForbidden, nil)
+	var n int
+	Db.QueryRow(`SELECT count(*) FROM notifications WHERE user_id = $1 AND kind = 'role_changed'`, bob).Scan(&n)
+	if n != 2 {
+		t.Fatalf("notifications %d", n)
+	}
 }

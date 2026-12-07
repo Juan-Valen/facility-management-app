@@ -663,6 +663,50 @@ CREATE TABLE IF NOT EXISTS restock_items
     PRIMARY KEY (restock_id, product_id)
 );
 
+/* -- Part 15: new Entra sign-ins wait for a manager -- */
+-- 'Pending' = signed up but not approved: every /api route answers 403 until a manager sets a real role.
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('Manager', 'Supervisor', 'Worker', 'Pending'));
+
+/* -- Part 16: managers assign checklist tasks to a person -- */
+ALTER TABLE area_tasks ADD COLUMN IF NOT EXISTS assigned_to INT NULL REFERENCES users (user_id);
+
+/* -- Part 17: team management -- */
+-- 'Inactive' = deactivated (offboarding): no access, history kept. role_changes = audit log of every role change.
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('Manager', 'Supervisor', 'Worker', 'Pending', 'Inactive'));
+CREATE TABLE IF NOT EXISTS role_changes
+(
+    change_id SERIAL PRIMARY KEY,
+    user_id INT NOT NULL REFERENCES users (user_id),
+    changed_by INT NULL REFERENCES users (user_id),
+    old_role VARCHAR(20) NOT NULL,
+    new_role VARCHAR(20) NOT NULL,
+    changed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS role_changes_changed_at ON role_changes (changed_at DESC);
+
+/* -- Part 18: alert when a shift ends with unticked checklist tasks -- */
+ALTER TABLE shifts ADD COLUMN IF NOT EXISTS missed_checked_at TIMESTAMPTZ NULL;
+
+/* -- Part 19: problem reports per area (photo from task_photos) -- */
+CREATE TABLE IF NOT EXISTS issue_reports
+(
+    report_id SERIAL PRIMARY KEY,
+    area_id INT NOT NULL REFERENCES areas (area_id),
+    reported_by INT NOT NULL REFERENCES users (user_id),
+    description VARCHAR(1000) NOT NULL,
+    photo_id INT NULL REFERENCES task_photos (photo_id),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    resolved_by INT NULL REFERENCES users (user_id),
+    resolved_at TIMESTAMPTZ NULL
+);
+CREATE INDEX IF NOT EXISTS issue_reports_open ON issue_reports (area_id, created_at DESC) WHERE resolved_at IS NULL;
+
+/* -- Part 20: clock in / out on shifts (planned vs actual hours) -- */
+ALTER TABLE shifts ADD COLUMN IF NOT EXISTS clocked_in_at TIMESTAMPTZ NULL;
+ALTER TABLE shifts ADD COLUMN IF NOT EXISTS clocked_out_at TIMESTAMPTZ NULL;
+
 /* <<< END OF WECLEAN APP ADDITIONS (new parts are added above this line) */
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO appuser;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO appuser;

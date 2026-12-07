@@ -7,6 +7,7 @@ import fi.metropolia.facilitymanagement.data.OrderSummary
 import fi.metropolia.facilitymanagement.data.Product
 import fi.metropolia.facilitymanagement.data.StockStatus
 import fi.metropolia.facilitymanagement.data.offline.InMemoryBlobStore
+import fi.metropolia.facilitymanagement.data.remote.NewShiftRequest
 import fi.metropolia.facilitymanagement.data.offline.OfflineRepository
 import fi.metropolia.facilitymanagement.data.repository.MockRepository
 import fi.metropolia.facilitymanagement.data.repository.SERVER_DOWN
@@ -48,6 +49,11 @@ private class FlakyServer(val real: MockRepository = MockRepository()) : WeClean
     override suspend fun getChecklist(areaId: String, date: String?) = online { real.getChecklist(areaId, date) }
     override suspend fun tickTask(taskId: String, date: String, note: String?, photoId: String?) = online { real.tickTask(taskId, date, note, photoId) }
     override suspend fun untickTask(taskId: String, date: String) = online { real.untickTask(taskId, date) }
+    override suspend fun getShifts(from: String, to: String) = online { real.getShifts(from, to) }
+    override suspend fun createShift(request: NewShiftRequest) = online { real.createShift(request) }
+    override suspend fun updateShift(id: String, request: NewShiftRequest) = online { real.updateShift(id, request) }
+    override suspend fun deleteShift(id: String) = online { real.deleteShift(id) }
+    override suspend fun editAreaTask(taskId: String, title: String?, move: String?) = online { real.editAreaTask(taskId, title, move) }
 }
 
 class OfflineRepositoryTest {
@@ -169,5 +175,27 @@ class OfflineRepositoryTest {
         server.up = true
         assertTrue(reopened.syncNow())
         assertEquals("You", server.real.getKeys().getOrThrow().first { it.id == "key2" }.checkedOutBy)
+    }
+
+    @Test
+    fun shiftAndTaskWritesUpdateTheCacheAndFailClearlyOffline() = runTest {
+        val day = "2026-03-02"
+        repo.getShifts(day, day)
+        val made = repo.createShift(NewShiftRequest(day, "Lobby", "u1", "Normal", "08:00", "12:00")).getOrThrow()
+        repo.updateShift(made.id, NewShiftRequest(day, "Lobby", "u1", "Normal", "09:00", "12:00")).getOrThrow()
+        val checklist = repo.getChecklist("a1").getOrThrow()
+        val task = checklist.tasks.first()
+        repo.editAreaTask(task.id, title = "Renamed").getOrThrow()
+        server.up = false
+        assertEquals("09:00", repo.getShifts(day, day).getOrThrow().single { it.id == made.id }.startTime)
+        assertEquals("Renamed", repo.getChecklist("a1", checklist.date).getOrThrow().tasks.first().title)
+        // Planning needs the server: a clear error and nothing queued.
+        assertEquals(SERVER_DOWN, repo.deleteShift(made.id).exceptionOrNull()?.message)
+        assertEquals(SERVER_DOWN, repo.editAreaTask(task.id, move = "down").exceptionOrNull()?.message)
+        assertEquals(0, repo.pendingChanges.value)
+        server.up = true
+        repo.deleteShift(made.id).getOrThrow()
+        server.up = false
+        assertTrue(repo.getShifts(day, day).getOrThrow().none { it.id == made.id })
     }
 }

@@ -4,4 +4,12 @@
         <item quantity="one">%1$s unread message</item>
         <item quantity="other">%1$s unread messages</item>
     </plurals>
+    <plurals name="orders_unit">
+        <item quantity="one">order</item>
+        <item quantity="other">orders</item>
+    </plurals>
+    <plurals name="weekly_x_more_weeks">
+        <item quantity="one">Weekly, %1$d more week</item>
+        <item quantity="other">Weekly, %1$d more weeks</item>
+    </plurals>
 </resources>

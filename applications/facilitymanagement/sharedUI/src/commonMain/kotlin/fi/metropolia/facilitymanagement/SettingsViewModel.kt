@@ -35,6 +35,8 @@ data class SettingsUiState(
     /** A developer option changed: it applies after the app restarts. */
     val restartNeeded: Boolean = false,
     val serverUrlError: UiText? = null,
+    /** Managers and supervisors get the "Team & access" link. */
+    val canManageTeam: Boolean = false,
 )
 
 class SettingsViewModel(
@@ -61,7 +63,11 @@ class SettingsViewModel(
     init {
         checkServer()
         viewModelScope.launch {
-            user.collect { me -> if (me != null) setUser(me.name.ifBlank { me.email }, me.role) }
+            user.collect { me ->
+                // Signed out or not loaded yet: no team link (never keep the previous person's rights).
+                _uiState.update { it.copy(canManageTeam = me?.permissions?.approveOrders == true) }
+                if (me != null) setUser(me.name.ifBlank { me.email }, me.role)
+            }
         }
     }
 

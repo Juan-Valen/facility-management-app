@@ -106,7 +106,7 @@ func TestDevAuthCreatesUnknownUser(t *testing.T) {
 	if err := Db.QueryRow(`SELECT name, role FROM users WHERE email = 'new.person@weclean.fi'`).Scan(&name, &role); err != nil {
 		t.Fatal(err)
 	}
-	if name != "New Person" || role != RoleManager {
+	if name != "New Person" || role != RoleWorker {
 		t.Fatal(name, role)
 	}
 }

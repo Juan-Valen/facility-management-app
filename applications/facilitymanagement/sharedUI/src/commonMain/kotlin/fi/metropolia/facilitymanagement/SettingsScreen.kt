@@ -18,6 +18,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -51,7 +52,7 @@ private val ThemeMode.label: String
     }
 
 @Composable
-internal fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, onSignOut: (() -> Unit)?) {
+internal fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, onSignOut: (() -> Unit)?, onOpenTeam: () -> Unit = {}) {
     val state by vm.uiState.collectAsState()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = ScreenSpacing) {
         item(key = "title") {
@@ -67,6 +68,17 @@ internal fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, onSignOut
                 if (onSignOut != null) {
                     Spacer(Modifier.size(8.dp))
                     OutlinedButton(onClick = onSignOut, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.sign_out), color = WeColors.RedFg) }
+                }
+            }
+        }
+        if (state.canManageTeam) item(key = "team") {
+            WeCard(onClick = onOpenTeam) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(Res.string.manage_team), color = WeColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        Text(stringResource(Res.string.manage_team_hint), color = WeColors.Muted, fontSize = 12.sp)
+                    }
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = WeColors.Muted)
                 }
             }
         }

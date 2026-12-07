@@ -69,10 +69,13 @@ object Endpoints {
     // Signed-in user & roles
     const val ME = "me"                                                   // GET
     const val USERS = "users"                                             // GET (managers)
+    fun userRole(id: String) = "users/${id.path()}/role"                  // PUT (managers)
+    const val ROLE_CHANGES = "users/role-changes"                         // GET (managers)
 
     // Shifts
     const val SHIFTS = "shifts"                                           // GET ?from=&to=
     fun shift(id: String) = "shifts/${id.path()}"                         // GET
+    fun shiftClock(id: String, out: Boolean) = "shifts/${id.path()}/" + if (out) "clock-out" else "clock-in" // POST (own shift)
 
     // Products
     const val PRODUCTS = "products"                                       // GET ?query=&status=
@@ -108,8 +111,11 @@ object Endpoints {
 
     // Task checklists
     fun areaTasks(areaId: String) = "areas/${areaId.path()}/tasks"       // GET ?date=, POST {title} (managers)
-    fun task(taskId: String) = "tasks/${taskId.path()}"                   // DELETE (managers)
+    fun task(taskId: String) = "tasks/${taskId.path()}"                   // DELETE, PATCH (managers)
+    fun taskAssignee(taskId: String) = "tasks/${taskId.path()}/assignee"  // PUT (managers)
     fun taskDone(taskId: String) = "tasks/${taskId.path()}/done"          // POST {date,note,photoId}, DELETE ?date=
+    fun areaReports(areaId: String) = "areas/${areaId.path()}/reports"    // GET, POST
+    fun resolveReport(id: String) = "reports/${id.path()}/resolve"        // POST (managers)
     const val TASK_PHOTOS = "task-photos"                                 // POST image/jpeg
     fun taskPhoto(id: String) = "task-photos/${id.path()}"                // GET → image/jpeg
 

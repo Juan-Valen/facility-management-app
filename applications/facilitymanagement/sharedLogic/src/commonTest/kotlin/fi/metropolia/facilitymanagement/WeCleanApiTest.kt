@@ -128,6 +128,44 @@ class WeCleanApiTest {
     }
 
     @Test
+    fun newEndpointsMatchTheServerAndOmittedFieldsDecode() = runTest {
+        val shift = """{"id":"7","date":"2026-03-02","title":"T","employee":"E","employeeId":"3","type":"Normal","time":"08:00 – 12:00","location":"","notes":"","startTime":"08:00","endTime":"12:00","clockedInAt":null,"clockedOutAt":null}"""
+        val report = """{"id":"1","areaId":"2","description":"Leak","photoId":null,"reportedBy":"A","createdAt":"x","resolved":false,"resolvedBy":null}"""
+        val seen = mutableListOf<String>()
+        val client = api { req ->
+            seen += "${req.method.value} ${req.url.encodedPath} ${(req.body as? TextContent)?.text.orEmpty()}"
+            when {
+                req.url.encodedPath.contains("shifts") -> ok(shift)
+                req.url.encodedPath.startsWith("/api/tasks") -> ok("""{"areaId":"2","date":"2026-03-02"}""")
+                req.url.encodedPath == "/api/dashboard" -> ok("""{"tasks":{"areas":null,"people":[]}}""")
+                req.method == HttpMethod.Get -> ok("[$report]")
+                else -> ok(report)
+            }
+        }
+        val req = fi.metropolia.facilitymanagement.data.remote.NewShiftRequest("2026-03-02", "T", "3", "Normal", "08:00", "12:00")
+        val s = client.updateShift("7", req)
+        assertEquals(null, s.areaId) // the server omits areaId when there is none
+        assertEquals(null, s.clockedInAt)
+        client.clockShift("7", out = false)
+        client.clockShift("7", out = true)
+        client.editAreaTask("9", null, "up")
+        assertEquals(null, client.getReports("2").single().photoId)
+        client.createReport("2", "Leak", null)
+        client.resolveReport("1")
+        assertTrue(client.getDashboard().tasks.areas.isEmpty())
+        assertEquals(listOf(
+            """PUT /api/shifts/7 {"date":"2026-03-02","title":"T","employeeId":"3","type":"Normal","startTime":"08:00","endTime":"12:00"}""",
+            "POST /api/shifts/7/clock-in ",
+            "POST /api/shifts/7/clock-out ",
+            """PATCH /api/tasks/9 {"move":"up"}""",
+            "GET /api/areas/2/reports ",
+            """POST /api/areas/2/reports {"description":"Leak"}""",
+            "POST /api/reports/1/resolve ",
+            "GET /api/dashboard ",
+        ), seen)
+    }
+
+    @Test
     fun verifyKeyRingPostsBody() = runTest {
         val res = api { req ->
             assertEquals(HttpMethod.Post, req.method)

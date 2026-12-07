@@ -47,6 +47,16 @@ func TestDashboard(t *testing.T) {
 	if d.Tasks.DoneToday != 1 || d.Tasks.DoneWeek != 2 || d.Tasks.Days[6].Value != 1 || d.Tasks.Days[3].Value != 1 {
 		t.Fatalf("tasks: %+v", d.Tasks)
 	}
+	var doneAreas, people int
+	for _, a := range d.Tasks.Areas {
+		doneAreas += a.Done
+	}
+	for _, p := range d.Tasks.People {
+		people += p.Quantity
+	}
+	if doneAreas != d.Tasks.DoneToday || people != d.Tasks.DoneWeek || d.Tasks.Areas[len(d.Tasks.Areas)-1].Done == 0 {
+		t.Fatalf("breakdown: %+v %+v", d.Tasks.Areas, d.Tasks.People)
+	}
 	if d.Supplies.UsedWeek != 3 || d.Supplies.Days[6].Value != 3 || d.Supplies.DeliveredWeek != 4 {
 		t.Fatalf("supplies: %+v", d.Supplies)
 	}

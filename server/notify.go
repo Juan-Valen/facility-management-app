@@ -249,12 +249,59 @@ func lateAtSQL(alias, at string) string {
 		OR (%[1]s.checked_out_at AT TIME ZONE current_setting('TimeZone')) < %[2]s::timestamp - interval '12 hours')`, alias, at)
 }
 
+// notifyMissedTasks: once per area and day, when the area's last shift that day ended in the last day with unticked checklist tasks, to the
+// worker and the managers. The one-day window keeps a fresh deploy from alerting about old shifts.
+func notifyMissedTasks(ctx context.Context, now time.Time) error {
+	rows, err := Db.QueryContext(ctx, `UPDATE shifts s SET missed_checked_at = now()
+		FROM users u, areas a
+		WHERE u.user_id = s.user_id AND a.area_id = s.area_id AND s.missed_checked_at IS NULL
+		  AND (s.shift_date + s.end_time) < $1::timestamp
+		  AND (s.shift_date + s.end_time) >= $1::timestamp - interval '1 day'
+		  -- Only the area's last shift that day: earlier shifts may leave tasks for later ones, and managers hear it once.
+		  AND NOT EXISTS (SELECT 1 FROM shifts l WHERE l.area_id = s.area_id AND l.shift_date = s.shift_date
+		                  AND (l.end_time, l.shift_id) > (s.end_time, s.shift_id))
+		RETURNING s.user_id, u.name, a.area_id, a.name, to_char(s.shift_date, 'YYYY-MM-DD'),
+		          (SELECT count(*) FROM area_tasks t WHERE t.area_id = s.area_id AND t.active
+		             AND NOT EXISTS (SELECT 1 FROM task_runs r WHERE r.task_id = t.task_id AND r.run_date = s.shift_date))`,
+		now.Format("2006-01-02 15:04:05"))
+	if err != nil {
+		return err
+	}
+	type missed struct {
+		user, area, open    int
+		who, areaName, date string
+	}
+	var list []missed
+	for rows.Next() {
+		var m missed
+		if err := rows.Scan(&m.user, &m.who, &m.area, &m.areaName, &m.date, &m.open); err != nil {
+			rows.Close()
+			return err
+		}
+		if m.open > 0 {
+			list = append(list, m)
+		}
+	}
+	rows.Close()
+	for _, m := range list {
+		data := map[string]string{"areaId": fmt.Sprint(m.area), "date": m.date}
+		body := fmt.Sprintf("%d task(s) not done in %s.", m.open, m.areaName)
+		notifyUsers(ctx, []int{m.user}, Notification{Kind: "tasks_missed", Title: "Checklist not finished", Body: body, Data: data})
+		notifyUsers(ctx, without(managerIDs(ctx), m.user), Notification{Kind: "tasks_missed", Title: m.areaName + ": tasks missed",
+			Body: fmt.Sprintf("%s's shift ended with %d task(s) not done.", m.who, m.open), Data: data})
+	}
+	return rows.Err()
+}
+
 func runJobs(ctx context.Context, now time.Time) {
 	if err := remindShifts(ctx, now); err != nil {
 		log.Printf("job shift reminders: %v", err)
 	}
 	if err := notifyOverdueKeys(ctx, now); err != nil {
 		log.Printf("job overdue keys: %v", err)
+	}
+	if err := notifyMissedTasks(ctx, now); err != nil {
+		log.Printf("job missed tasks: %v", err)
 	}
 }
 

@@ -1,11 +1,13 @@
 package fi.metropolia.facilitymanagement.data.repository
 
+import fi.metropolia.facilitymanagement.data.ProblemReport
 import fi.metropolia.facilitymanagement.data.Area
 import fi.metropolia.facilitymanagement.data.StockStats
 import fi.metropolia.facilitymanagement.data.KeyStats
 import fi.metropolia.facilitymanagement.data.SupplyStats
 import fi.metropolia.facilitymanagement.data.TaskStats
 import fi.metropolia.facilitymanagement.data.NamedQuantity
+import fi.metropolia.facilitymanagement.data.AreaProgress
 import fi.metropolia.facilitymanagement.data.DayValue
 import fi.metropolia.facilitymanagement.data.Dashboard
 import fi.metropolia.facilitymanagement.data.KeyHistoryEntry
@@ -32,6 +34,7 @@ import fi.metropolia.facilitymanagement.data.OrderSummary
 import fi.metropolia.facilitymanagement.data.Permissions
 import fi.metropolia.facilitymanagement.data.Role
 import fi.metropolia.facilitymanagement.data.ShiftType
+import fi.metropolia.facilitymanagement.data.RoleChange
 import fi.metropolia.facilitymanagement.data.UserSummary
 import fi.metropolia.facilitymanagement.data.remote.NewShiftRequest
 import fi.metropolia.facilitymanagement.data.Product
@@ -62,11 +65,18 @@ interface WeCleanRepository {
     suspend fun getMe(): Result<Me>
     /** Managers: everyone, for shift planning. */
     suspend fun getUsers(): Result<List<UserSummary>>
+    /** Managers: give someone a role (Manager, Supervisor, Worker) or deactivate them (Inactive). */
+    suspend fun setUserRole(userId: String, role: String): Result<Unit>
+    /** Managers: the role audit log, newest first. */
+    suspend fun getRoleChanges(): Result<List<RoleChange>>
 
     // Shifts
     suspend fun getShifts(from: String, to: String): Result<List<Shift>>
     /** Managers plan shifts. */
     suspend fun createShift(request: NewShiftRequest): Result<Shift>
+    suspend fun updateShift(id: String, request: NewShiftRequest): Result<Shift>
+    /** Clock in ([out] false) or out of your own shift. */
+    suspend fun clockShift(id: String, out: Boolean): Result<Shift>
     suspend fun deleteShift(id: String): Result<Unit>
 
     // Products
@@ -121,12 +131,21 @@ interface WeCleanRepository {
     /** Managers edit the checklist. */
     suspend fun addAreaTask(areaId: String, title: String): Result<Checklist>
     suspend fun removeAreaTask(taskId: String): Result<Unit>
+    /** Managers: rename ([title]) and/or reorder ([move] "up" / "down"); history stays with the task. */
+    suspend fun editAreaTask(taskId: String, title: String? = null, move: String? = null): Result<Checklist>
+    /** Managers: who should do the task ([userId] null = nobody in particular); returns the area's checklist. */
+    suspend fun assignTask(taskId: String, userId: String?): Result<Checklist>
     /** Marks the task done (idempotent); returns the area's checklist. */
     suspend fun tickTask(taskId: String, date: String, note: String? = null, photoId: String? = null): Result<Checklist>
     suspend fun untickTask(taskId: String, date: String): Result<Checklist>
     /** Uploads a JPEG photo proof; returns its id for [tickTask]. */
     suspend fun uploadTaskPhoto(jpeg: ByteArray): Result<String>
     suspend fun downloadTaskPhoto(photoId: String): Result<ByteArray>
+
+    // Problem reports (photo from uploadTaskPhoto)
+    suspend fun getReports(areaId: String): Result<List<ProblemReport>>
+    suspend fun createReport(areaId: String, description: String, photoId: String? = null): Result<ProblemReport>
+    suspend fun resolveReport(id: String): Result<ProblemReport>
 
     // Keys
     suspend fun getKeys(): Result<List<KeyItem>>
@@ -154,8 +173,12 @@ fun Product.matches(query: String, status: StockStatus?): Boolean {
 class RemoteRepository(private val api: WeCleanApi = WeCleanApi()) : WeCleanRepository {
     override suspend fun getMe() = call { api.getMe() }
     override suspend fun getUsers() = call { api.getUsers() }
+    override suspend fun setUserRole(userId: String, role: String) = call { api.setUserRole(userId, role) }
+    override suspend fun getRoleChanges() = call { api.getRoleChanges() }
     override suspend fun getShifts(from: String, to: String) = call { api.getShifts(from, to) }
     override suspend fun createShift(request: NewShiftRequest) = call { api.createShift(request) }
+    override suspend fun updateShift(id: String, request: NewShiftRequest) = call { api.updateShift(id, request) }
+    override suspend fun clockShift(id: String, out: Boolean) = call { api.clockShift(id, out) }
     override suspend fun deleteShift(id: String) = call { api.deleteShift(id) }
     override suspend fun getPendingOrders() = call { api.getPendingOrders() }
     override suspend fun getLowStock() = call { api.getLowStock() }
@@ -203,11 +226,16 @@ class RemoteRepository(private val api: WeCleanApi = WeCleanApi()) : WeCleanRepo
     override suspend fun getChecklist(areaId: String, date: String?) = call { api.getChecklist(areaId, date) }
     override suspend fun addAreaTask(areaId: String, title: String) = call { api.addAreaTask(areaId, AddTaskRequest(title)) }
     override suspend fun removeAreaTask(taskId: String) = call { api.removeAreaTask(taskId) }
+    override suspend fun editAreaTask(taskId: String, title: String?, move: String?) = call { api.editAreaTask(taskId, title, move) }
+    override suspend fun assignTask(taskId: String, userId: String?) = call { api.assignTask(taskId, userId) }
     override suspend fun tickTask(taskId: String, date: String, note: String?, photoId: String?) =
         call { api.tickTask(taskId, TickTaskRequest(date, note, photoId)) }
     override suspend fun untickTask(taskId: String, date: String) = call { api.untickTask(taskId, date) }
     override suspend fun uploadTaskPhoto(jpeg: ByteArray) = call { api.uploadTaskPhoto(jpeg).photoId }
     override suspend fun downloadTaskPhoto(photoId: String) = call { api.downloadTaskPhoto(photoId) }
+    override suspend fun getReports(areaId: String) = call { api.getReports(areaId) }
+    override suspend fun createReport(areaId: String, description: String, photoId: String?) = call { api.createReport(areaId, description, photoId) }
+    override suspend fun resolveReport(id: String) = call { api.resolveReport(id) }
 
     override suspend fun getKeys() = call { api.getKeys() }
     override suspend fun checkoutKey(keyId: String, clientId: String?) =
@@ -285,8 +313,10 @@ class MockRepository(
             result += MockData.shiftsForWeek(monday).map { it.copy(id = "${it.id}-${it.date}") }
             monday = Dates.addDays(monday, 7)
         }
+        result.removeAll { it.id in deletedShifts } // deleted or edited demo shifts (an edited one lives on in extraShifts)
         result += extraShifts
-        return ok(result.filter { it.date in from..to && it.id !in deletedShifts }.distinctBy { it.id })
+        return ok(result.filter { it.date in from..to }.distinctBy { it.id }
+            .map { s -> clocks[s.id]?.let { (i, o) -> s.copy(clockedInAt = i, clockedOutAt = o) } ?: s })
     }
 
     override suspend fun getMe(): Result<Me> {
@@ -294,18 +324,70 @@ class MockRepository(
         return ok(Me(user?.id ?: "demo", user?.name?.takeIf { it.isNotBlank() } ?: "Demo user", role = role.name, permissions = Permissions.forRole(role)))
     }
 
-    override suspend fun getUsers() = ok(MockData.people)
+    private val people = MockData.people.toMutableList()
+    override suspend fun getUsers() = ok(people.toList())
+    private val roleChanges = mutableListOf<RoleChange>()
+    override suspend fun setUserRole(userId: String, role: String): Result<Unit> {
+        if (this.role == Role.Worker) return fail("403 Your role can't do this")
+        val i = people.indexOfFirst { it.id == userId }
+        if (i < 0) return fail("404 unknown user")
+        val old = people[i].role
+        if ((old == "Manager" || role == "Manager") && this.role != Role.Manager) return fail("403 only a Manager can give or remove the Manager role")
+        people[i] = people[i].copy(role = role)
+        roleChanges.add(0, RoleChange("${roleChanges.size + 1}", userId, people[i].name, Session.user?.name ?: "You", old, role, now()))
+        return ok(Unit)
+    }
+    override suspend fun getRoleChanges() = ok(roleChanges.toList())
 
-    override suspend fun createShift(request: NewShiftRequest): Result<Shift> {
+    /** Like the server's checkShiftFree: the employee's other shift overlapping [start, end) on [date], if any. */
+    private fun clash(employeeId: String, date: String, start: String, end: String, self: String?) = extraShifts.firstOrNull {
+        it.id != self && it.employeeId == employeeId && it.date == date && it.startTime < end && it.endTime > start
+    }
+
+    override suspend fun createShift(request: NewShiftRequest): Result<Shift> = createShift(request, self = null)
+
+    private suspend fun createShift(request: NewShiftRequest, self: String?): Result<Shift> {
         if (role == Role.Worker) return fail("403 Your role can't do this")
         if (request.title.isBlank() || request.endTime <= request.startTime) return fail("400 Check the title and times")
+        if (request.repeatWeeks !in 0..12) return fail("400 repeatWeeks must be 0–12")
+        for (w in 0..request.repeatWeeks) {
+            val date = Dates.addDays(request.date, 7 * w)
+            clash(request.employeeId, date, request.startTime, request.endTime, self)?.let { return fail("409 already has a shift then on $date: ${it.title}") }
+        }
         val type = ShiftType.entries.firstOrNull { it.name == request.type } ?: return fail("400 Unknown type")
         val employee = MockData.people.firstOrNull { it.id == request.employeeId } ?: return fail("400 Unknown employee")
         val location = MockData.areas.firstOrNull { it.id == request.areaId }?.name.orEmpty()
-        val shift = Shift("new-${++shiftCounter}", request.date, request.title.trim(), employee.name, type,
-            "${request.startTime} – ${request.endTime}", location, request.notes)
-        extraShifts += shift
-        return ok(shift)
+        val first = Shift("new-${++shiftCounter}", request.date, request.title.trim(), employee.name, type,
+            "${request.startTime} – ${request.endTime}", location, request.notes, employee.id, request.startTime, request.endTime, request.areaId)
+        extraShifts += first
+        for (w in 1..request.repeatWeeks) extraShifts += first.copy(id = "new-${++shiftCounter}", date = Dates.addDays(request.date, 7 * w))
+        return ok(first)
+    }
+
+    private val clocks = mutableMapOf<String, Pair<String?, String?>>() // shift id -> (in, out)
+    override suspend fun clockShift(id: String, out: Boolean): Result<Shift> {
+        val shift = extraShifts.firstOrNull { it.id == id }
+            ?: getShifts(Dates.addDays(today(), -31), Dates.addDays(today(), 31)).getOrNull()?.firstOrNull { it.id == id }
+            ?: return fail("404 Unknown shift")
+        // Signed out (demo) there is no "me" to check against.
+        val me = Session.user?.id
+        if (me != null && shift.employeeId != me) return fail("409 not your shift, or already clocked in/out")
+        val (inAt, outAt) = clocks[id] ?: (null to null)
+        val next = when {
+            !out && inAt == null -> now() to null
+            out && inAt != null && outAt == null -> inAt to now()
+            else -> return fail("409 Already clocked in/out")
+        }
+        clocks[id] = next
+        return ok(shift.copy(clockedInAt = next.first, clockedOutAt = next.second))
+    }
+
+    override suspend fun updateShift(id: String, request: NewShiftRequest): Result<Shift> {
+        val made = createShift(request.copy(repeatWeeks = 0), self = id).getOrElse { return Result.failure(it) }
+        deleteShift(id)
+        extraShifts.removeAll { it.id == made.id }
+        val (inAt, outAt) = clocks[id] ?: (null to null) // the server keeps the clock times
+        return ok(made.copy(id = id, clockedInAt = inAt, clockedOutAt = outAt).also { extraShifts += it })
     }
 
     override suspend fun deleteShift(id: String): Result<Unit> {
@@ -335,7 +417,15 @@ class MockRepository(
             .map { (id, q) -> NamedQuantity(product(id)?.name ?: id, q.sum()) }.sortedByDescending { it.quantity }.take(5)
         return ok(Dashboard(
             generatedAt = now(),
-            tasks = TaskStats(taskDays.last().value, tasks.size, taskDays.sumOf { it.value }, taskDays),
+            tasks = TaskStats(
+                taskDays.last().value, tasks.size, taskDays.sumOf { it.value }, taskDays,
+                areas = MockData.areas.map { a ->
+                    val mine = tasks.filter { it.second == a.id }
+                    AreaProgress(a.id, a.name, mine.count { (it.first to today) in runs }, mine.size)
+                }.sortedBy { it.done.toDouble() / maxOf(it.total, 1) },
+                people = runs.filterKeys { it.second in week }.values.groupingBy { it.by }.eachCount()
+                    .map { (who, n) -> NamedQuantity(who, n) }.sortedByDescending { it.quantity },
+            ),
             supplies = SupplyStats(usedToday, 0, week.map { DayValue(it, if (it == today) usedToday else 0) }, top),
             keys = KeyStats(keys.size, keys.values.count { it.checkedOutBy != null }, keys.values.count { it.overdue }),
             stock = StockStats(low.count { it.stock > 0 }, low.count { it.stock <= 0 }, low.take(5)),
@@ -485,7 +575,8 @@ class MockRepository(
         val me = Session.user?.name ?: "You"
         val list = tasks.filter { it.second == areaId }.map { (id, _, title) ->
             val r = runs[id to date]
-            AreaTask(id, title, r != null, r?.by, r?.at, r?.note, r?.photoId, mine = r?.by == me)
+            val who = people.firstOrNull { it.id == assignees[id] }
+            AreaTask(id, title, r != null, r?.by, r?.at, r?.note, r?.photoId, mine = r?.by == me, assignedToId = who?.id, assignedToName = who?.name)
         }
         val done = list.count { it.done }
         return Checklist(areaId, date, list, done, list.size, if (list.isEmpty()) 0 else done * 100 / list.size)
@@ -503,10 +594,32 @@ class MockRepository(
         return ok(checklist(areaId, today()))
     }
 
+    private val assignees = mutableMapOf<String, String>()
+    override suspend fun assignTask(taskId: String, userId: String?): Result<Checklist> {
+        if (role == Role.Worker) return fail("403 Your role can't do this")
+        val task = tasks.firstOrNull { it.first == taskId } ?: return fail("404 Unknown task")
+        if (userId == null) assignees.remove(taskId)
+        else if (people.none { it.id == userId }) return fail("400 unknown user")
+        else assignees[taskId] = userId
+        return ok(checklist(task.second, today()))
+    }
+
     override suspend fun removeAreaTask(taskId: String): Result<Unit> {
         if (role == Role.Worker) return fail("403 Your role can't do this")
         if (!tasks.removeAll { it.first == taskId }) return fail("404 Unknown task")
         return ok(Unit)
+    }
+
+    override suspend fun editAreaTask(taskId: String, title: String?, move: String?): Result<Checklist> {
+        if (role == Role.Worker) return fail("403 Your role can't do this")
+        val i = tasks.indexOfFirst { it.first == taskId }
+        if (i < 0) return fail("404 Unknown task")
+        if (title != null) tasks[i] = tasks[i].copy(third = title.trim().ifEmpty { return fail("400 title must be 1–200 characters") })
+        val area = tasks[i].second
+        val inArea = tasks.indices.filter { tasks[it].second == area }
+        val j = inArea.getOrNull(inArea.indexOf(i) + if (move == "up") -1 else 1)
+        if (move != null && j != null) tasks[i] = tasks[j].also { tasks[j] = tasks[i] }
+        return ok(checklist(area, today()))
     }
 
     override suspend fun tickTask(taskId: String, date: String, note: String?, photoId: String?): Result<Checklist> {
@@ -533,6 +646,22 @@ class MockRepository(
     }
 
     override suspend fun downloadTaskPhoto(photoId: String) = photos[photoId]?.let { ok(it) } ?: fail("404 Unknown photo")
+
+    private val reports = mutableListOf<ProblemReport>()
+    override suspend fun getReports(areaId: String) =
+        ok(reports.filter { it.areaId == areaId }.sortedWith(compareBy<ProblemReport> { it.resolved }.thenByDescending { it.createdAt }))
+    override suspend fun createReport(areaId: String, description: String, photoId: String?): Result<ProblemReport> {
+        val text = description.trim().take(1000)
+        if (text.isEmpty() || MockData.areas.none { it.id == areaId }) return fail("400 Describe the problem")
+        return ok(ProblemReport("r${reports.size + 1}", areaId, text, photoId, Session.user?.name ?: "You", now()).also { reports += it })
+    }
+    override suspend fun resolveReport(id: String): Result<ProblemReport> {
+        if (role == Role.Worker) return fail("403 Your role can't do this")
+        val i = reports.indexOfFirst { it.id == id && !it.resolved }
+        if (i < 0) return fail("404 Unknown or already resolved report")
+        reports[i] = reports[i].copy(resolved = true, resolvedBy = Session.user?.name ?: "You")
+        return ok(reports[i])
+    }
 
     // Keys
     override suspend fun getKeys() = ok(keys.values.toList())

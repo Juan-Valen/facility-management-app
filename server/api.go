@@ -21,6 +21,7 @@ func registerAPI(e *echo.Echo) {
 
 	api.GET("/me", meHandler)
 	api.GET("/users", getUsersHandler, manager)
+	api.GET("/users/role-changes", getRoleChangesHandler, manager)
 	api.PUT("/users/:id/role", setUserRoleHandler, manager)
 
 	// Catalog: areas, products, key sets
@@ -41,6 +42,9 @@ func registerAPI(e *echo.Echo) {
 	api.GET("/shifts", getShiftsHandler)
 	api.GET("/shifts/:id", getShiftHandler)
 	api.POST("/shifts", createShiftHandler, manager)
+	api.PUT("/shifts/:id", updateShiftHandler, manager)
+	api.POST("/shifts/:id/clock-in", clockShiftHandler(false))
+	api.POST("/shifts/:id/clock-out", clockShiftHandler(true))
 	api.DELETE("/shifts/:id", deleteShiftHandler, manager)
 
 	// Cart & orders
@@ -67,8 +71,13 @@ func registerAPI(e *echo.Echo) {
 	api.GET("/areas/:id/tasks", getChecklistHandler)
 	api.POST("/areas/:id/tasks", addAreaTaskHandler, manager)
 	api.DELETE("/tasks/:taskId", removeAreaTaskHandler, manager)
+	api.PATCH("/tasks/:taskId", editAreaTaskHandler, manager)
+	api.PUT("/tasks/:taskId/assignee", assignTaskHandler, manager)
 	api.POST("/tasks/:taskId/done", tickTaskHandler)
 	api.DELETE("/tasks/:taskId/done", untickTaskHandler)
+	api.GET("/areas/:id/reports", getReportsHandler)
+	api.POST("/areas/:id/reports", createReportHandler)
+	api.POST("/reports/:id/resolve", resolveReportHandler, manager)
 	api.POST("/task-photos", uploadTaskPhotoHandler)
 	api.GET("/task-photos/:id", getTaskPhotoHandler)
 

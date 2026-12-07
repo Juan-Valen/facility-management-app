@@ -172,6 +172,8 @@ internal fun ShiftsScreen(vm: ShiftsViewModel) {
                 expanded = shift.id in state.expandedIds,
                 onToggle = { vm.toggleExpanded(shift.id) },
                 onDelete = if (state.canPlan) ({ toDelete = shift }) else null,
+                onEdit = if (state.canPlan) ({ vm.openPlanForm(shift) }) else null,
+                onClock = if (vm.canClock(shift)) ({ vm.clock(shift) }) else null,
             )
         }
     }
@@ -385,7 +387,7 @@ private fun MonthDay(cell: MonthCell, isSelected: Boolean, isToday: Boolean, has
 }
 
 @Composable
-private fun ShiftCard(shift: Shift, showDate: Boolean, expanded: Boolean, onToggle: () -> Unit, onDelete: (() -> Unit)?) {
+private fun ShiftCard(shift: Shift, showDate: Boolean, expanded: Boolean, onToggle: () -> Unit, onDelete: (() -> Unit)?, onEdit: (() -> Unit)? = null, onClock: (() -> Unit)? = null) {
     WeCard(onClick = onToggle) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.Top) {
@@ -410,10 +412,23 @@ private fun ShiftCard(shift: Shift, showDate: Boolean, expanded: Boolean, onTogg
             AnimatedVisibility(expanded) {
                 Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     DetailRow(Icons.Filled.Schedule, shift.time)
-                    DetailRow(Icons.Filled.Place, shift.location)
+                    if (shift.location.isNotBlank()) DetailRow(Icons.Filled.Place, shift.location)
                     if (shift.notes.isNotBlank()) Text(shift.notes, color = WeColors.Muted, fontSize = 13.sp)
-                    if (onDelete != null) TextButton(onClick = onDelete, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(Res.string.delete_shift_2), color = WeColors.RedFg)
+                    shift.clockedInAt?.let { inAt ->
+                        val worked = shift.clockedOutAt?.let { " – " + Dates.localTime(it) } ?: ""
+                        Text(stringResource(Res.string.clocked_x, Dates.localTime(inAt) + worked), color = WeColors.Teal, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    if (onClock != null) Button(
+                        onClick = onClock, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = WeColors.Accent, contentColor = WeColors.OnAccent),
+                    ) { Text(stringResource(if (shift.clockedInAt == null) Res.string.clock_in else Res.string.clock_out)) }
+                    Row {
+                        if (onEdit != null) TextButton(onClick = onEdit, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(stringResource(Res.string.edit_shift), color = WeColors.Primary)
+                        }
+                        if (onDelete != null) TextButton(onClick = onDelete, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(stringResource(Res.string.delete_shift_2), color = WeColors.RedFg)
+                        }
                     }
                 }
             }

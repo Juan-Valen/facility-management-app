@@ -30,19 +30,32 @@ type ShiftJSON struct {
 	Notes      string `json:"notes"`
 	StartTime  string `json:"startTime"`
 	EndTime    string `json:"endTime"`
+	// Actual hours: when the worker clocked in / out (null until they do).
+	ClockedInAt  *string `json:"clockedInAt"`
+	ClockedOutAt *string `json:"clockedOutAt"`
 }
 
 const shiftSelect = `SELECT s.shift_id, to_char(s.shift_date, 'YYYY-MM-DD'), s.title, u.name, s.user_id, s.type,
-	to_char(s.start_time, 'HH24:MI'), to_char(s.end_time, 'HH24:MI'), COALESCE(a.name, s.location, ''), COALESCE(s.area_id, 0), s.notes
+	to_char(s.start_time, 'HH24:MI'), to_char(s.end_time, 'HH24:MI'), COALESCE(a.name, s.location, ''), COALESCE(s.area_id, 0), s.notes,
+	s.clocked_in_at, s.clocked_out_at
 	FROM shifts s JOIN users u ON u.user_id = s.user_id LEFT JOIN areas a ON a.area_id = s.area_id `
 
 func scanShift(row rowScanner) (ShiftJSON, error) {
 	var (
 		sh            ShiftJSON
 		id, uid, area int
+		in, out       sql.NullTime
 	)
-	if err := row.Scan(&id, &sh.Date, &sh.Title, &sh.Employee, &uid, &sh.Type, &sh.StartTime, &sh.EndTime, &sh.Location, &area, &sh.Notes); err != nil {
+	if err := row.Scan(&id, &sh.Date, &sh.Title, &sh.Employee, &uid, &sh.Type, &sh.StartTime, &sh.EndTime, &sh.Location, &area, &sh.Notes, &in, &out); err != nil {
 		return sh, err
+	}
+	if in.Valid {
+		t := isoTime(in.Time)
+		sh.ClockedInAt = &t
+	}
+	if out.Valid {
+		t := isoTime(out.Time)
+		sh.ClockedOutAt = &t
 	}
 	sh.ID, sh.EmployeeID = fmt.Sprint(id), fmt.Sprint(uid)
 	if area > 0 {
@@ -54,7 +67,7 @@ func scanShift(row rowScanner) (ShiftJSON, error) {
 
 func parseDate(s string) (time.Time, bool) {
 	t, err := time.Parse("2006-01-02", s)
-	return t, err == nil
+	return t, err == nil && t.Year() >= 1900 && t.Year() <= 9999 // Postgres has no year 0
 }
 
 // GET /api/shifts?from=&to= (at most 62 days)
@@ -114,65 +127,210 @@ type shiftRequest struct {
 	AreaID     string `json:"areaId"`
 	Location   string `json:"location"`
 	Notes      string `json:"notes"`
+	// RepeatWeeks (create only): also plan the same shift on the next 0–12 weeks.
+	RepeatWeeks int `json:"repeatWeeks"`
 }
 
-// POST /api/shifts (managers plan shifts)
-func createShiftHandler(c *echo.Context) error {
-	var req shiftRequest
-	if err := bindJSON(c, &req); err != nil {
-		return err
-	}
+// validate checks the request and returns the cleaned title, employee and area.
+func (req *shiftRequest) validate() (title string, emp int, area sql.NullInt64, err error) {
 	if _, ok := parseDate(req.Date); !ok {
-		return httpErr(http.StatusBadRequest, "date must be YYYY-MM-DD")
+		return "", 0, area, httpErr(http.StatusBadRequest, "date must be YYYY-MM-DD")
 	}
-	title := strings.TrimSpace(req.Title)
+	title = strings.TrimSpace(req.Title)
 	if title == "" || utf8.RuneCountInString(title) > 100 {
-		return httpErr(http.StatusBadRequest, "title must be 1–100 characters")
+		return "", 0, area, httpErr(http.StatusBadRequest, "title must be 1–100 characters")
 	}
 	if req.Type == "" {
 		req.Type = "Normal"
 	}
 	if req.Type != "Normal" && req.Type != "Training" && req.Type != "Hazardous" {
-		return httpErr(http.StatusBadRequest, "type must be Normal, Training or Hazardous")
+		return "", 0, area, httpErr(http.StatusBadRequest, "type must be Normal, Training or Hazardous")
 	}
 	start, err1 := time.Parse("15:04", req.StartTime)
 	end, err2 := time.Parse("15:04", req.EndTime)
 	if err1 != nil || err2 != nil || !end.After(start) {
-		return httpErr(http.StatusBadRequest, "startTime and endTime must be HH:MM, end after start")
+		return "", 0, area, httpErr(http.StatusBadRequest, "startTime and endTime must be HH:MM, end after start")
 	}
 	emp, ok := parseID(req.EmployeeID, "")
 	if !ok {
-		return httpErr(http.StatusBadRequest, "invalid employeeId")
+		return "", 0, area, httpErr(http.StatusBadRequest, "invalid employeeId")
 	}
-	var area sql.NullInt64
 	if req.AreaID != "" {
 		a, ok := parseID(req.AreaID, "")
 		if !ok {
-			return httpErr(http.StatusBadRequest, "invalid areaId")
+			return "", 0, area, httpErr(http.StatusBadRequest, "invalid areaId")
 		}
 		area = sql.NullInt64{Int64: int64(a), Valid: true}
 	}
 	if utf8.RuneCountInString(req.Notes) > 1000 || utf8.RuneCountInString(req.Location) > 250 {
-		return httpErr(http.StatusBadRequest, "notes or location too long")
+		return "", 0, area, httpErr(http.StatusBadRequest, "notes or location too long")
+	}
+	if req.RepeatWeeks < 0 || req.RepeatWeeks > 12 {
+		return "", 0, area, httpErr(http.StatusBadRequest, "repeatWeeks must be 0–12")
+	}
+	return title, emp, area, nil
+}
+
+// checkShiftFree: 409 if the employee already has a shift overlapping [start, end) on date (self = the shift being edited).
+func checkShiftFree(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, emp int, date, start, end string, self int) error {
+	var clash string
+	err := q.QueryRowContext(ctx, `SELECT o.title || ' ' || to_char(o.start_time, 'HH24:MI') || '–' || to_char(o.end_time, 'HH24:MI')
+		FROM shifts o WHERE o.user_id = $1 AND o.shift_date = $2::date AND o.start_time < $4::time AND o.end_time > $3::time
+		  AND o.shift_id <> $5 LIMIT 1`, emp, date, start, end, self).Scan(&clash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return httpErr(http.StatusConflict, "already has a shift then on "+date+": "+clash)
+}
+
+// lockShiftsOf serializes shift writes for one employee until tx ends, so two requests can't both pass checkShiftFree.
+func lockShiftsOf(ctx context.Context, tx *sql.Tx, emp int) error {
+	_, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(-1, $1)`, emp) // -1: chat locks use positive user-id pairs
+	return err
+}
+
+const shiftPeopleOK = `EXISTS (SELECT 1 FROM users WHERE user_id = $3 AND role NOT IN ('Pending', 'Inactive')) AND ($7::int IS NULL OR EXISTS (SELECT 1 FROM areas WHERE area_id = $7::int))`
+
+// POST /api/shifts (managers plan shifts; repeatWeeks plans the same shift weekly). Returns the first shift.
+func createShiftHandler(c *echo.Context) error {
+	var req shiftRequest
+	if err := bindJSON(c, &req); err != nil {
+		return err
+	}
+	title, emp, area, err := req.validate()
+	if err != nil {
+		return err
 	}
 	ctx, cancel := dbCtx(c)
 	defer cancel()
-	var id int
-	err := Db.QueryRowContext(ctx, `INSERT INTO shifts (shift_date, title, user_id, type, start_time, end_time, area_id, location, notes, created_by)
-		SELECT $1::date, $2, $3, $4, $5::time, $6::time, $7, NULLIF($8, ''), $9, $10
-		WHERE EXISTS (SELECT 1 FROM users WHERE user_id = $3) AND ($7::int IS NULL OR EXISTS (SELECT 1 FROM areas WHERE area_id = $7::int))
-		RETURNING shift_id`, req.Date, title, emp, req.Type, req.StartTime, req.EndTime, area, strings.TrimSpace(req.Location), strings.TrimSpace(req.Notes), currentUser(c).ID).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return httpErr(http.StatusBadRequest, "unknown employee or area")
-	}
+	tx, err := Db.BeginTx(ctx, nil)
 	if err != nil {
+		return internalError(c, err)
+	}
+	defer tx.Rollback()
+	if err := lockShiftsOf(ctx, tx, emp); err != nil {
+		return internalError(c, err)
+	}
+	first, _ := parseDate(req.Date)
+	var firstID int
+	for w := 0; w <= req.RepeatWeeks; w++ {
+		date := first.AddDate(0, 0, 7*w).Format("2006-01-02")
+		if err := checkShiftFree(ctx, tx, emp, date, req.StartTime, req.EndTime, 0); err != nil {
+			if errors.As(err, new(*echo.HTTPError)) {
+				return err
+			}
+			return internalError(c, err)
+		}
+		var id int
+		err := tx.QueryRowContext(ctx, `INSERT INTO shifts (shift_date, title, user_id, type, start_time, end_time, area_id, location, notes, created_by)
+			SELECT $1::date, $2, $3, $4, $5::time, $6::time, $7, NULLIF($8, ''), $9, $10
+			WHERE `+shiftPeopleOK+`
+			RETURNING shift_id`, date, title, emp, req.Type, req.StartTime, req.EndTime, area, strings.TrimSpace(req.Location), strings.TrimSpace(req.Notes), currentUser(c).ID).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return httpErr(http.StatusBadRequest, "unknown employee or area")
+		}
+		if err != nil {
+			return internalError(c, err)
+		}
+		if w == 0 {
+			firstID = id
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return internalError(c, err)
+	}
+	sh, err := scanShift(Db.QueryRowContext(ctx, shiftSelect+`WHERE s.shift_id = $1`, firstID))
+	if err != nil {
+		return internalError(c, err)
+	}
+	return c.JSON(http.StatusCreated, sh)
+}
+
+// PUT /api/shifts/:id (managers): change a planned shift. Reminders are sent again for the new time.
+func updateShiftHandler(c *echo.Context) error {
+	id, err := pathID(c, "id", "")
+	if err != nil {
+		return err
+	}
+	var req shiftRequest
+	if err := bindJSON(c, &req); err != nil {
+		return err
+	}
+	req.RepeatWeeks = 0
+	title, emp, area, err := req.validate()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := dbCtx(c)
+	defer cancel()
+	tx, err := Db.BeginTx(ctx, nil)
+	if err != nil {
+		return internalError(c, err)
+	}
+	defer tx.Rollback()
+	if err := lockShiftsOf(ctx, tx, emp); err != nil {
+		return internalError(c, err)
+	}
+	if err := checkShiftFree(ctx, tx, emp, req.Date, req.StartTime, req.EndTime, id); err != nil {
+		if errors.As(err, new(*echo.HTTPError)) {
+			return err
+		}
+		return internalError(c, err)
+	}
+	// Re-send the reminder / missed-tasks check only when what they depend on changed (not for a notes edit).
+	res, err := tx.ExecContext(ctx, `UPDATE shifts SET shift_date = $1::date, title = $2, user_id = $3, type = $4, start_time = $5::time,
+		end_time = $6::time, area_id = $7, location = NULLIF($8, ''), notes = $9,
+		reminded_at = CASE WHEN (shift_date, start_time, user_id) = ($1::date, $5::time, $3) THEN reminded_at END,
+		missed_checked_at = CASE WHEN (shift_date, end_time, user_id) = ($1::date, $6::time, $3) AND area_id IS NOT DISTINCT FROM $7 THEN missed_checked_at END
+		WHERE shift_id = $10 AND `+shiftPeopleOK, req.Date, title, emp, req.Type, req.StartTime, req.EndTime, area,
+		strings.TrimSpace(req.Location), strings.TrimSpace(req.Notes), id)
+	if err != nil {
+		return internalError(c, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return httpErr(http.StatusBadRequest, "unknown shift, employee or area")
+	}
+	if err := tx.Commit(); err != nil {
 		return internalError(c, err)
 	}
 	sh, err := scanShift(Db.QueryRowContext(ctx, shiftSelect+`WHERE s.shift_id = $1`, id))
 	if err != nil {
 		return internalError(c, err)
 	}
-	return c.JSON(http.StatusCreated, sh)
+	return c.JSON(http.StatusOK, sh)
+}
+
+// POST /api/shifts/:id/clock-in and /clock-out: only the person on the shift; in once, out once, out after in.
+func clockShiftHandler(out bool) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		id, err := pathID(c, "id", "")
+		if err != nil {
+			return err
+		}
+		ctx, cancel := dbCtx(c)
+		defer cancel()
+		q := `UPDATE shifts SET clocked_in_at = now() WHERE shift_id = $1 AND user_id = $2 AND clocked_in_at IS NULL`
+		if out {
+			q = `UPDATE shifts SET clocked_out_at = now() WHERE shift_id = $1 AND user_id = $2 AND clocked_in_at IS NOT NULL AND clocked_out_at IS NULL`
+		}
+		res, err := Db.ExecContext(ctx, q, id, currentUser(c).ID)
+		if err != nil {
+			return internalError(c, err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return httpErr(http.StatusConflict, "not your shift, or already clocked in/out")
+		}
+		sh, err := scanShift(Db.QueryRowContext(ctx, shiftSelect+`WHERE s.shift_id = $1`, id))
+		if err != nil {
+			return internalError(c, err)
+		}
+		return c.JSON(http.StatusOK, sh)
+	}
 }
 
 // DELETE /api/shifts/:id

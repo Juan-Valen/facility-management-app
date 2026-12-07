@@ -1,6 +1,8 @@
 package fi.metropolia.facilitymanagement
 
+import androidx.compose.material.icons.outlined.Groups
 import fi.metropolia.facilitymanagement.resources.*
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -46,6 +48,7 @@ internal fun DashboardScreen(
     onOpenSuggestedOrder: () -> Unit,
     onOpenApprovals: () -> Unit,
     onOpenKeys: () -> Unit,
+    onOpenTeam: (() -> Unit)? = null,
 ) {
     val state by vm.uiState.collectAsState()
     LaunchedEffect(Unit) { vm.load() }
@@ -55,6 +58,9 @@ internal fun DashboardScreen(
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.back), tint = WeColors.Ink) }
             Text(stringResource(Res.string.dashboard), color = WeColors.Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp,
                 modifier = Modifier.weight(1f).semantics { heading() })
+            if (onOpenTeam != null) IconButton(onClick = onOpenTeam) {
+                Icon(Icons.Outlined.Groups, contentDescription = stringResource(Res.string.manage_team), tint = WeColors.Ink)
+            }
             if (state.dashboard != null) {
                 TextButton(onClick = vm::toggleTables) { Text(if (state.showTables) stringResource(Res.string.charts) else stringResource(Res.string.tables), color = WeColors.Primary) }
             }
@@ -102,28 +108,39 @@ private fun DashboardContent(
             StatTile(stringResource(Res.string.low_stock), "${d.stock.low + d.stock.out}", null, Modifier.weight(1f).fillMaxHeight(), onClick = onOpenSuggestedOrder) {
                 if (d.stock.out > 0) StatusLine(stringResource(Res.string.x_out_of_stock, d.stock.out)) else SubLine(stringResource(Res.string.suggested_order))
             }
-            StatTile(stringResource(Res.string.to_approve), "${d.pendingOrders}", if (d.pendingOrders == 1) "order" else "orders", Modifier.weight(1f).fillMaxHeight(), onClick = onOpenApprovals)
+            StatTile(stringResource(Res.string.to_approve), "${d.pendingOrders}", pluralStringResource(Res.plurals.orders_unit, d.pendingOrders), Modifier.weight(1f).fillMaxHeight(), onClick = onOpenApprovals)
         }
 
         Section(stringResource(Res.string.checklist_tasks_done_last_7_days), stringResource(Res.string.x_this_week, d.tasks.doneWeek)) {
             if (state.showTables) ValueTable(d.tasks.days.map { dateLabels.weekday(it.date) + " " + it.date.drop(5) to "${it.value}" })
-            else DayBarChart(d.tasks.days, "tasks", stringResource(Res.string.checklist_tasks_done_last_7_days_2))
+            else DayBarChart(d.tasks.days, stringResource(Res.string.unit_tasks), stringResource(Res.string.checklist_tasks_done_last_7_days_2))
+        }
+        Section(stringResource(Res.string.areas_today), null) {
+            if (d.tasks.areas.isEmpty()) Text(stringResource(Res.string.no_checklists_yet), color = WeColors.Muted, fontSize = 13.sp)
+            else ValueTable(d.tasks.areas.map { it.name to "${it.done} / ${it.total}" })
+        }
+        Section(stringResource(Res.string.tasks_by_person_this_week), null) {
+            when {
+                d.tasks.people.isEmpty() -> Text(stringResource(Res.string.no_tasks_done_this_week), color = WeColors.Muted, fontSize = 13.sp)
+                state.showTables -> ValueTable(d.tasks.people.map { it.name to "${it.quantity}" })
+                else -> RankedBars(d.tasks.people, stringResource(Res.string.unit_tasks))
+            }
         }
         Section(stringResource(Res.string.supplies_taken_last_7_days), stringResource(Res.string.x_items_x_delivered, d.supplies.usedWeek, d.supplies.deliveredWeek)) {
             if (state.showTables) ValueTable(d.supplies.days.map { dateLabels.weekday(it.date) + " " + it.date.drop(5) to "${it.value}" })
-            else DayBarChart(d.supplies.days, "items", stringResource(Res.string.supplies_taken_last_7_days_2))
+            else DayBarChart(d.supplies.days, stringResource(Res.string.unit_items), stringResource(Res.string.supplies_taken_last_7_days_2))
         }
         Section(stringResource(Res.string.most_used_this_week), null) {
             when {
                 d.supplies.top.isEmpty() -> Text(stringResource(Res.string.no_supplies_taken_this_week), color = WeColors.Muted, fontSize = 13.sp)
                 state.showTables -> ValueTable(d.supplies.top.map { it.name to "${it.quantity}" })
-                else -> RankedBars(d.supplies.top, "items")
+                else -> RankedBars(d.supplies.top, stringResource(Res.string.unit_items))
             }
         }
         Section(stringResource(Res.string.lowest_stock), null) {
             if (d.stock.items.isEmpty()) Text(stringResource(Res.string.everything_is_above_its_minimum), color = WeColors.Muted, fontSize = 13.sp)
             else {
-                ValueTable(d.stock.items.map { it.name to (if (it.stock <= 0) stringResource(Res.string.out) else stringResource(Res.string.x_min_x, it.stock, it.minStock)) })
+                ValueTable(d.stock.items.map { it.name to (if (it.stock <= 0) stringResource(Res.string.out_of_stock) else stringResource(Res.string.x_min_x, it.stock, it.minStock)) })
                 TextButton(onClick = onOpenSuggestedOrder, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(Res.string.open_suggested_order), color = WeColors.Primary)
                 }

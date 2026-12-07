@@ -33,6 +33,33 @@ func TestShifts(t *testing.T) {
 	tc.json(manager, http.MethodPost, "/api/shifts", body, http.StatusBadRequest, nil)
 	body["endTime"], body["employeeId"] = "12:00", "9999"
 	tc.json(manager, http.MethodPost, "/api/shifts", body, http.StatusBadRequest, nil)
+	body["employeeId"] = userID(t, worker)
+	// Double booking: Bob already works 08–12 that day.
+	body["startTime"], body["endTime"] = "11:00", "13:00"
+	tc.json(manager, http.MethodPost, "/api/shifts", body, http.StatusConflict, nil)
+	// Edit: move it to the afternoon (no clash with itself).
+	body["startTime"], body["endTime"], body["title"] = "13:00", "15:00", "Windows, afternoon"
+	tc.json(manager, http.MethodPut, "/api/shifts/"+created.ID, body, http.StatusOK, &created)
+	if created.Time != "13:00 – 15:00" || created.Title != "Windows, afternoon" {
+		t.Fatalf("edit: %+v", created)
+	}
+	body["startTime"], body["endTime"] = "18:00", "19:00"
+	tc.json(manager, http.MethodPut, "/api/shifts/99999", body, http.StatusBadRequest, nil)
+	// Repeat weekly: this week + 2 more, all at 06:00.
+	rep := map[string]any{"date": "2027-01-04", "title": "Early round", "employeeId": userID(t, worker), "startTime": "06:00", "endTime": "07:00", "repeatWeeks": 2}
+	tc.json(manager, http.MethodPost, "/api/shifts", rep, http.StatusCreated, nil)
+	tc.json(worker, http.MethodGet, "/api/shifts?from=2027-01-04&to=2027-01-25", nil, http.StatusOK, &shifts)
+	early := 0
+	for _, sh := range shifts {
+		if sh.Title == "Early round" {
+			early++
+		}
+	}
+	if early != 3 {
+		t.Fatalf("repeat: %d shifts", early)
+	}
+	rep["repeatWeeks"] = 13
+	tc.json(manager, http.MethodPost, "/api/shifts", rep, http.StatusBadRequest, nil)
 	tc.json(manager, http.MethodDelete, "/api/shifts/"+created.ID, nil, http.StatusNoContent, nil)
 	tc.json(manager, http.MethodGet, "/api/shifts/"+created.ID, nil, http.StatusNotFound, nil)
 }
@@ -167,5 +194,74 @@ func TestAuditsAndKeyCheckouts(t *testing.T) {
 	_ = Db.QueryRow(`SELECT count(*) FROM key_checkouts WHERE set_id = 1 AND returned_at IS NOT NULL`).Scan(&history)
 	if history != 1 {
 		t.Fatal(fmt.Sprint("history rows: ", history))
+	}
+}
+
+func TestClockInAndOut(t *testing.T) {
+	tc := newTestClient(t)
+	var sh ShiftJSON
+	body := map[string]string{"date": "2027-02-01", "title": "Lobby", "employeeId": userID(t, worker), "startTime": "08:00", "endTime": "12:00"}
+	tc.json(manager, http.MethodPost, "/api/shifts", body, http.StatusCreated, &sh)
+	if sh.ClockedInAt != nil {
+		t.Fatal("not clocked in yet")
+	}
+	tc.json(worker, http.MethodPost, "/api/shifts/"+sh.ID+"/clock-out", nil, http.StatusConflict, nil) // out before in
+	tc.json(worker2, http.MethodPost, "/api/shifts/"+sh.ID+"/clock-in", nil, http.StatusConflict, nil) // not hers
+	tc.json(worker, http.MethodPost, "/api/shifts/"+sh.ID+"/clock-in", nil, http.StatusOK, &sh)
+	if sh.ClockedInAt == nil || sh.ClockedOutAt != nil {
+		t.Fatalf("%+v", sh)
+	}
+	tc.json(worker, http.MethodPost, "/api/shifts/"+sh.ID+"/clock-in", nil, http.StatusConflict, nil) // once
+	tc.json(worker, http.MethodPost, "/api/shifts/"+sh.ID+"/clock-out", nil, http.StatusOK, &sh)
+	if sh.ClockedOutAt == nil {
+		t.Fatalf("%+v", sh)
+	}
+}
+
+func TestShiftOverlapUnderConcurrencyAndBadDates(t *testing.T) {
+	tc := newTestClient(t)
+	bob := userID(t, worker)
+	// Widen the check-then-insert window so the race shows every time.
+	tc.exec(`CREATE FUNCTION slow_insert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(0.2); RETURN NEW; END $$`)
+	tc.exec(`CREATE TRIGGER slow_insert BEFORE INSERT ON shifts FOR EACH ROW EXECUTE FUNCTION slow_insert()`)
+	body := map[string]string{"date": "2027-04-05", "title": "Race", "employeeId": bob, "startTime": "08:00", "endTime": "12:00"}
+	var wg sync.WaitGroup
+	codes := make([]int, 4)
+	for i := range codes {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			codes[i] = tc.do(manager, http.MethodPost, "/api/shifts", body).Code
+		}(i)
+	}
+	wg.Wait()
+	var n int
+	_ = Db.QueryRow(`SELECT count(*) FROM shifts WHERE title = 'Race'`).Scan(&n)
+	if n != 1 {
+		t.Fatalf("double booked: %d shifts, codes %v", n, codes)
+	}
+	body["date"] = "0000-01-03"
+	tc.json(manager, http.MethodPost, "/api/shifts", body, http.StatusBadRequest, nil)
+	tc.json(worker, http.MethodGet, "/api/shifts?from=0000-01-01&to=0000-01-10", nil, http.StatusBadRequest, nil)
+}
+
+func TestEditingAShiftOnlyResetsTheJobsItAffects(t *testing.T) {
+	tc := newTestClient(t)
+	var sh ShiftJSON
+	body := map[string]string{"date": "2027-03-02", "title": "Clean", "employeeId": userID(t, worker), "startTime": "08:00", "endTime": "12:00", "areaId": "1"}
+	tc.json(manager, http.MethodPost, "/api/shifts", body, http.StatusCreated, &sh)
+	tc.exec(`UPDATE shifts SET reminded_at = now(), missed_checked_at = now() WHERE shift_id = $1`, sh.ID)
+	body["notes"] = "typo fixed"
+	tc.json(manager, http.MethodPut, "/api/shifts/"+sh.ID, body, http.StatusOK, nil)
+	var reminded, checked bool
+	_ = Db.QueryRow(`SELECT reminded_at IS NOT NULL, missed_checked_at IS NOT NULL FROM shifts WHERE shift_id = $1`, sh.ID).Scan(&reminded, &checked)
+	if !reminded || !checked {
+		t.Fatalf("a notes edit must not re-send the reminder (%v) or the missed-tasks alert (%v)", reminded, checked)
+	}
+	body["startTime"] = "09:00"
+	tc.json(manager, http.MethodPut, "/api/shifts/"+sh.ID, body, http.StatusOK, nil)
+	_ = Db.QueryRow(`SELECT reminded_at IS NOT NULL, missed_checked_at IS NOT NULL FROM shifts WHERE shift_id = $1`, sh.ID).Scan(&reminded, &checked)
+	if reminded || !checked {
+		t.Fatalf("new start time: remind again (%v), end unchanged (%v)", reminded, checked)
 	}
 }

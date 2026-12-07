@@ -167,3 +167,55 @@ func atoi(t *testing.T, s string) int {
 	}
 	return id
 }
+
+func TestMissedTasksJob(t *testing.T) {
+	tc := newTestClient(t)
+	ctx := context.Background()
+	bob := userID(t, worker)
+	var area int
+	if err := Db.QueryRow(`SELECT area_id FROM area_tasks WHERE active LIMIT 1`).Scan(&area); err != nil {
+		t.Fatal(err)
+	}
+	tc.exec(`INSERT INTO shifts (shift_date, title, user_id, area_id, start_time, end_time) VALUES ('2027-03-02', 'Clean', $1, $2, '08:00', '12:00')`, bob, area)
+	tc.exec(`INSERT INTO shifts (shift_date, title, user_id, area_id, start_time, end_time) VALUES ('2027-02-01', 'Old', $1, $2, '08:00', '12:00')`, bob, area)
+	if err := notifyMissedTasks(ctx, time.Date(2027, 3, 2, 11, 0, 0, 0, time.Local)); err != nil {
+		t.Fatal(err)
+	}
+	if k := kinds(inbox(t, tc, worker)); k["tasks_missed"] != 0 {
+		t.Fatal("the shift is still running")
+	}
+	for i := 0; i < 2; i++ { // once per shift; the month-old shift is never reported
+		if err := notifyMissedTasks(ctx, time.Date(2027, 3, 2, 12, 5, 0, 0, time.Local)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if k := kinds(inbox(t, tc, worker)); k["tasks_missed"] != 1 {
+		t.Fatalf("worker %+v", k)
+	}
+	if k := kinds(inbox(t, tc, manager)); k["tasks_missed"] != 1 {
+		t.Fatalf("manager %+v", k)
+	}
+}
+
+func TestMissedTasksOncePerAreaAndDay(t *testing.T) {
+	tc := newTestClient(t)
+	ctx := context.Background()
+	bob, alice := userID(t, worker), userID(t, worker2)
+	// Bob mornings and Alice afternoons in area 1: only the end of the day counts, managers hear it once.
+	tc.exec(`INSERT INTO shifts (shift_date, title, user_id, area_id, start_time, end_time) VALUES ('2027-03-02', 'AM', $1, 1, '08:00', '12:00')`, bob)
+	tc.exec(`INSERT INTO shifts (shift_date, title, user_id, area_id, start_time, end_time) VALUES ('2027-03-02', 'PM', $1, 1, '12:00', '16:00')`, alice)
+	for _, h := range []int{13, 17, 18} {
+		if err := notifyMissedTasks(ctx, time.Date(2027, 3, 2, h, 0, 0, 0, time.Local)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if k := kinds(inbox(t, tc, worker)); k["tasks_missed"] != 0 {
+		t.Fatalf("bob was alerted before the day's last shift ended: %+v", k)
+	}
+	if k := kinds(inbox(t, tc, worker2)); k["tasks_missed"] != 1 {
+		t.Fatalf("alice %+v", k)
+	}
+	if k := kinds(inbox(t, tc, manager)); k["tasks_missed"] != 1 {
+		t.Fatalf("manager %+v", k)
+	}
+}

@@ -19,6 +19,13 @@ data class Shift(
     val time: String,
     val location: String,
     val notes: String = "",
+    val employeeId: String = "",
+    val startTime: String = "",
+    val endTime: String = "",
+    val areaId: String? = null,
+    /** Actual hours (ISO instants): when the worker clocked in / out. */
+    val clockedInAt: String? = null,
+    val clockedOutAt: String? = null,
 )
 
 enum class StockStatus { InStock, LowStock, OutOfStock }
@@ -106,6 +113,9 @@ data class AreaTask(
     val photoId: String? = null,
     /** The signed-in user ticked it (they can untick it). */
     val mine: Boolean = false,
+    /** Who a manager assigned it to (null: anyone). */
+    val assignedToId: String? = null,
+    val assignedToName: String? = null,
 )
 
 @Serializable
@@ -171,7 +181,12 @@ data class Dashboard(
 
 @Serializable data class DayValue(val date: String, val value: Int)
 @Serializable data class NamedQuantity(val name: String, val quantity: Int)
-@Serializable data class TaskStats(val doneToday: Int = 0, val totalToday: Int = 0, val doneWeek: Int = 0, val days: List<DayValue> = emptyList())
+@Serializable data class AreaProgress(val areaId: String, val name: String, val done: Int, val total: Int)
+/** areas: today's done/total per area, least finished first; people: tasks each person ticked this week. */
+@Serializable data class TaskStats(
+    val doneToday: Int = 0, val totalToday: Int = 0, val doneWeek: Int = 0, val days: List<DayValue> = emptyList(),
+    val areas: List<AreaProgress> = emptyList(), val people: List<NamedQuantity> = emptyList(),
+)
 @Serializable data class SupplyStats(val usedWeek: Int = 0, val deliveredWeek: Int = 0, val days: List<DayValue> = emptyList(), val top: List<NamedQuantity> = emptyList())
 @Serializable data class KeyStats(val total: Int = 0, val out: Int = 0, val overdue: Int = 0)
 @Serializable data class StockStats(val low: Int = 0, val out: Int = 0, val items: List<Product> = emptyList())
@@ -240,8 +255,33 @@ data class Me(
 @Serializable
 data class UserSummary(val id: String, val name: String, val email: String = "", val role: String = "Worker")
 
+/** One line of the role audit log (GET users/role-changes, managers). */
+@Serializable
+data class RoleChange(
+    val id: String,
+    val userId: String,
+    val userName: String,
+    val changedBy: String,
+    val oldRole: String,
+    val newRole: String,
+    val changedAt: String,
+)
+
 /** Calendar cell for the Shifts week strip (UI only, not from the API). */
 data class WeekDay(val label: String, val date: String, val dayOfMonth: Int)
 
 /** Calendar cell for the Shifts month grid (UI only). */
 data class MonthCell(val date: String, val dayOfMonth: Int)
+
+/** A problem someone reported in an area (`areas/{id}/reports`); open ones first. */
+@Serializable
+data class ProblemReport(
+    val id: String,
+    val areaId: String,
+    val description: String,
+    val photoId: String? = null,
+    val reportedBy: String = "",
+    val createdAt: String = "",
+    val resolved: Boolean = false,
+    val resolvedBy: String? = null,
+)

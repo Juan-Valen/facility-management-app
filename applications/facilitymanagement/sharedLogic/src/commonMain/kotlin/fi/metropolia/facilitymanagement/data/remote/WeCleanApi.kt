@@ -1,5 +1,7 @@
 package fi.metropolia.facilitymanagement.data.remote
 
+import fi.metropolia.facilitymanagement.data.ProblemReport
+import io.ktor.client.request.patch
 import fi.metropolia.facilitymanagement.data.Area
 import fi.metropolia.facilitymanagement.data.AreaStats
 import fi.metropolia.facilitymanagement.data.Cart
@@ -131,9 +133,15 @@ class WeCleanApi(private val client: HttpClient = createHttpClient()) {
     // Signed-in user & roles
     suspend fun getMe(): Me = client.get(Endpoints.ME).body()
     suspend fun getUsers(): List<UserSummary> = client.get(Endpoints.USERS).body()
+    suspend fun setUserRole(id: String, role: String) {
+        client.put(Endpoints.userRole(id)) { setBody(RoleRequest(role)) }
+    }
+    suspend fun getRoleChanges(): List<fi.metropolia.facilitymanagement.data.RoleChange> = client.get(Endpoints.ROLE_CHANGES).body()
 
     // Shifts
     suspend fun createShift(request: NewShiftRequest): Shift = client.post(Endpoints.SHIFTS) { setBody(request) }.body()
+    suspend fun updateShift(id: String, request: NewShiftRequest): Shift = client.put(Endpoints.shift(id)) { setBody(request) }.body()
+    suspend fun clockShift(id: String, out: Boolean): Shift = client.post(Endpoints.shiftClock(id, out)).body()
     suspend fun deleteShift(id: String) {
         client.delete(Endpoints.shift(id))
     }
@@ -231,6 +239,10 @@ class WeCleanApi(private val client: HttpClient = createHttpClient()) {
     suspend fun removeAreaTask(taskId: String) {
         client.delete(Endpoints.task(taskId))
     }
+    suspend fun editAreaTask(taskId: String, title: String?, move: String?): Checklist =
+        client.patch(Endpoints.task(taskId)) { setBody(EditTaskRequest(title, move)) }.body()
+    suspend fun assignTask(taskId: String, userId: String?): Checklist =
+        client.put(Endpoints.taskAssignee(taskId)) { setBody(AssignTaskRequest(userId)) }.body()
     suspend fun tickTask(taskId: String, request: TickTaskRequest): Checklist =
         client.post(Endpoints.taskDone(taskId)) { setBody(request) }.body()
     suspend fun untickTask(taskId: String, date: String): Checklist =
@@ -241,6 +253,12 @@ class WeCleanApi(private val client: HttpClient = createHttpClient()) {
             setBody(jpeg)
         }.body()
     suspend fun downloadTaskPhoto(id: String): ByteArray = client.get(Endpoints.taskPhoto(id)).body()
+
+    // Problem reports
+    suspend fun getReports(areaId: String): List<ProblemReport> = client.get(Endpoints.areaReports(areaId)).body()
+    suspend fun createReport(areaId: String, description: String, photoId: String?): ProblemReport =
+        client.post(Endpoints.areaReports(areaId)) { setBody(NewReportRequest(description, photoId)) }.body()
+    suspend fun resolveReport(id: String): ProblemReport = client.post(Endpoints.resolveReport(id)).body()
 
     // Keys
     suspend fun getKeys(): List<KeyItem> = client.get(Endpoints.KEYS).body()
