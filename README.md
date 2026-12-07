@@ -45,6 +45,24 @@ cd applications/facilitymanagement
 ./gradlew :androidApp:installDebug
 ```
 
+### Setting up `.env`
+
+Each person makes their own `.env`. It holds passwords, so never commit it or send it to anyone; git
+already ignores it.
+
+1. Copy the template: `cp .env.example .env`
+2. Open `.env` and set `POSTGRES_PASSWORD` to any password you like. It only has to match on your own
+   machine.
+3. To test on a real phone on the same Wi-Fi, remove the `#` in front of `BIND_ADDR=0.0.0.0`. Then, in
+   the app, open Settings → Server address and enter your computer's Wi-Fi IP, for example
+   `192.168.0.102:8080`. Only do this on a trusted network, because dev sign-in lets anyone act as any
+   user.
+4. Start everything with `docker compose up -d --build`. The database is created on the first start and
+   updated automatically on every start after that.
+
+Leave the other settings as they are for local development. `AUTH_MODE=entra` and the `ENTRA_*` values
+are only needed for real Microsoft sign-in (see [deployment](backlog/DEPLOYMENT.md)).
+
 For iOS, open `applications/facilitymanagement/iosApp/iosApp.xcodeproj` in Xcode and run it on the
 Simulator; it reaches the server at `localhost:8080`. Without a server, turn on **Demo data** under
 Settings → Developer options (debug builds) to try the app with built-in sample data.
