@@ -8,27 +8,28 @@ the work on a dashboard. It runs on **Android and iOS** from one Kotlin Multipla
 **Go** server, and stores everything in **PostgreSQL**.
 
 <p>
-<img src="docs/screenshots/areas.png" width="160" alt="Areas">
-<img src="docs/screenshots/supplies.png" width="160" alt="Supplies">
-<img src="docs/screenshots/keys.png" width="160" alt="Keys">
-<img src="docs/screenshots/shifts.png" width="160" alt="Shifts">
-<img src="docs/screenshots/dashboard.png" width="160" alt="Dashboard">
+<img src="docs/screenshots/android/areas.png" width="160" alt="Areas">
+<img src="docs/screenshots/android/supplies.png" width="160" alt="Supplies">
+<img src="docs/screenshots/android/keys.png" width="160" alt="Keys">
+<img src="docs/screenshots/android/shifts.png" width="160" alt="Shifts">
+<img src="docs/screenshots/android/dashboard.png" width="160" alt="Dashboard">
 </p>
 
 ## Features
 
 | Area | What it does |
 |---|---|
-| **Areas & checklists** | Each work area shows its chemicals and key rings, a custodial audit log, and today's checklist. Tasks are ticked with optional photo proof; managers add and remove tasks |
+| **Areas & checklists** | Each work area shows its chemicals and key rings, a custodial audit log, and today's checklist. Tasks are ticked with optional photo proof. Managers add, rename, reorder (⋮ menu), assign and remove tasks. Anyone can report a problem in an area, with an optional photo; managers resolve it. When an area's last shift of the day ends with unticked tasks, the worker and the managers get an alert |
 | **Supplies** | Search by name, ID or barcode (camera scan), cart and checkout. Workers' orders wait for a manager's approval. Low-stock alerts lead to a suggested reorder list; deliveries are added back to stock |
 | **Keys & NFC** | Every key set carries an NFC sticker. Scan it to look the set up, check it out, return it or verify it. Managers register new tags. Each set has a check-out history; sets not returned after the shift are flagged as overdue |
-| **Shifts** | Week and month view. Managers plan and delete shifts |
+| **Shifts** | Week and month view. Managers plan, edit and delete shifts, and can repeat a shift weekly for up to 12 weeks. A shift that overlaps another shift of the same person is refused. Workers clock in and out of their own shift |
 | **Chats** | One-to-one chat with photos, replies, quick answers, read receipts and deletion |
-| **Dashboard** | For managers: tasks done, supplies used, keys out and low stock over the last 7 days, as charts or tables |
-| **Notifications** | Shift starting soon, key overdue, order waiting for approval or decided, low stock, new chat messages |
-| **Offline** | Recent data stays readable without a connection. Cart changes, orders, key check-outs/returns and ticked tasks are queued and sent when the phone is back online |
+| **Dashboard** | For managers: each area's checklist progress today, tasks done per person this week, and tasks done, supplies used, keys out and low stock over the last 7 days, as charts or tables |
+| **Notifications** | Shift starting soon, task assigned, tasks missed, problem reported, role changed, key overdue, order waiting for approval or decided, low stock, new chat messages |
+| **Offline** | Recent data stays readable without a connection. Cart changes, orders, key check-outs/returns and ticked tasks are queued and sent when the phone is back online. Tap the offline banner to sync now |
 | **Languages & themes** | English and Finnish (follows the phone's language), light and dark theme, screen-reader labels |
 | **Roles** | Manager, Supervisor and Worker. The server checks every request; the app hides what a role can't do |
+| **Team** | New sign-ins wait as Pending until a manager approves them. Managers change roles and deactivate people (Inactive, history kept). Every role change is logged |
 
 ## Quick start
 
@@ -38,7 +39,7 @@ Go 1.25 and PostgreSQL 16, or Docker.
 ```bash
 # 1. Server + database in Docker (http://127.0.0.1:8080)
 cp .env.example .env              # set POSTGRES_PASSWORD
-docker compose up --build -d
+docker compose up --build -d     # the migrate service updates the database schema on every start
 
 # 2. Android app on an emulator (debug builds reach the server at 10.0.2.2:8080)
 cd applications/facilitymanagement

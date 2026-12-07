@@ -16,10 +16,15 @@ How WeClean protects accounts and data, and what must be set before a real deplo
   - it has not expired and is already valid (2 minutes of clock skew),
   - it carries the scope `ENTRA_REQUIRED_SCOPE` if one is set,
   - it has an `oid` (the person's id).
-- The first sign-in links the `oid` to the user with the same email; after that the `oid` decides. New
-  people start as **Worker**.
+- The server finds the user by `oid` or by email (`resolveUser` in `server/auth.go`). The email comes from
+  the token's `preferred_username`, or `email` or `upn` if that is empty. If no row has the `oid`, a row
+  with the same email is used, and its `oid` is filled in if it was empty. A row that already has a
+  different `oid` is still matched by email. New people start as **Pending** and get no access until a
+  manager gives them a role.
 - **Dev mode** (`AUTH_MODE=dev`, the default) trusts an `X-Dev-User` header and checks no token. It is
   for a developer's own machine only. A server that others can reach must run with `AUTH_MODE=entra`.
+- Docker binds the server to `127.0.0.1` unless `BIND_ADDR` is set. `BIND_ADDR=0.0.0.0` is for testing
+  on a phone on a trusted network only: in dev mode anyone on that network can act as any user.
 
 ## Permissions
 
@@ -39,7 +44,8 @@ manager-only.
 
 - **Rate limit** – 20 requests per second per IP, bursts of 60 (`RATE_LIMIT_RPS`, `RATE_LIMIT_BURST`).
   Behind your own reverse proxy set `TRUST_PROXY=true` so the real client IP is used.
-- **Request size** – 1 MB for JSON, about 5 MB for photo uploads (only JPEGs are accepted).
+- **Request size** – 1 MB for JSON, about 5 MB per photo upload (only JPEGs are accepted). There is no
+  limit on how many photos are stored in total.
 - **Headers** – `nosniff`, `X-Frame-Options: DENY`, a `default-src 'none'` content security policy,
   `no-referrer`, and HSTS for a year when served over HTTPS.
 - **CORS** – off unless exact `https://` origins are listed in `CORS_ALLOWED_ORIGINS`; `*` is refused.
@@ -67,12 +73,23 @@ manager-only.
 - [ ] `AUTH_MODE=entra` with `ENTRA_TENANT_ID`, `ENTRA_AUDIENCE` and, for External ID,
       `ENTRA_CIAM_DOMAIN`; try one real sign-in end to end.
 - [ ] HTTPS in front of the server (reverse proxy or the host's TLS); the server itself listens on HTTP.
+      Never set `BIND_ADDR=0.0.0.0` without TLS in front.
 - [ ] Change the `appuser` password created by `database/init.sql` (it is in git) and use a strong
       `POSTGRES_PASSWORD` in `.env`.
 - [ ] Don't expose PostgreSQL to the internet.
 - [ ] Juan's original routes still send raw database errors (`c.String(500, err.Error())`); switch them to
       `internalError`.
 - [ ] Never commit `.env`, `google-services.json`, Firebase service-account files or signing keys.
+- [ ] Set `TZ=Europe/Helsinki` on the server and database containers. Both run in UTC now, so shift
+      reminders and missed-task checks come 2–3 hours late. Not configured yet.
+- [ ] Sign-in by email: an Entra sign-in whose `oid` is unknown is matched to an existing user by email,
+      even if that user is already linked to another `oid`. The email is taken from `preferred_username`
+      first, and that claim is not guaranteed to be verified. If the tenant ever issues a token with an
+      email the person doesn't own, they get that user's account and role. Match by `oid` only once a
+      user is linked, and use a verified email claim for the first link.
+- [ ] Automated database backups (scheduled `pg_dump` and a tested restore). None exist yet.
+- [ ] A limit on photo storage (per user or in total). Only the size of each upload is limited now.
+- [ ] A time window for clock-in. A worker can clock in to their shift at any time, on any day.
 
 ## Reporting a problem
 

@@ -18,8 +18,16 @@ docker compose up --build -d
 curl http://127.0.0.1:8080/api/health
 ```
 
+Everyone makes their own `.env`. It is git-ignored; never commit it or send it to anyone. See
+[Setting up `.env`](../README.md#setting-up-env) in the README.
+
+The schema updates itself. On every `docker compose up` the `migrate` service re-applies the
+`-- >>> WECLEAN APP ADDITIONS` part of `database/init.sql`, and the server starts only after it succeeds.
+You don't need to run `psql` by hand. Note that this also puts back any missing demo seed rows and resets
+the demo users' roles (john.doe is Manager, jane.smith is Supervisor).
+
 `docker compose down` stops it; `docker compose down -v` also deletes the database, so the next start
-loads `database/init.sql` again. On a Mac without Docker Desktop, see the Colima notes in
+loads all of `database/init.sql` again. On a Mac without Docker Desktop, see the Colima notes in
 [DEPLOYMENT.md](../backlog/DEPLOYMENT.md).
 
 **Without Docker** (Homebrew Postgres):
@@ -29,6 +37,9 @@ brew services start postgresql@16
 psql -d postgres -f database/init.sql          # first time only
 cd server && go run .                           # http://localhost:8080
 ```
+
+Without Docker there is no `migrate` service. After `init.sql` changes, apply the app additions by hand
+(see `server/README.md`, "existing database").
 
 Both listen on port 8080, so run only one of them at a time.
 
@@ -59,11 +70,21 @@ and run on a Simulator.
 |---|---|
 | Android emulator | `http://10.0.2.2:8080/api/` (the computer's localhost) |
 | iOS Simulator | `http://localhost:8080/api/` |
-| Real phone | Settings → Developer options → server address, e.g. `http://192.168.1.20:8080/api/` (same Wi-Fi). Use `go run .` for this: the Docker setup only listens on `127.0.0.1` |
+| Real phone | Settings → Developer options → Server address: the computer's Wi-Fi IP plus `:8080`, e.g. `192.168.1.20:8080` (same Wi-Fi) |
 
 **No server?** Settings → Developer options → **Demo data** runs the app on built-in sample data.
 
 Developer options only exist in debug builds. Release builds use HTTPS only.
+
+### Testing on a real phone
+
+Docker binds the server to `127.0.0.1` by default, so a phone can't reach it. To open it up, uncomment
+`BIND_ADDR=0.0.0.0` in `.env` and run `docker compose up -d` again. Then enter the computer's Wi-Fi IP
+plus `:8080` under Settings → Developer options → Server address. (`go run .` without Docker already
+listens on every network interface.)
+
+Only do this on a trusted network. In dev mode anyone who can reach the server can act as any user by
+sending an `X-Dev-User` header.
 
 ## 3. Tests and checks
 
@@ -79,13 +100,16 @@ Separately:
 ```bash
 # Server (handler tests need a Postgres test database; they rebuild it from init.sql)
 createdb weclean_test
-cd server && TEST_DATABASE_URL="postgres://localhost:5432/weclean_test?sslmode=disable" go test ./...
+cd server && TEST_DATABASE_URL='postgres://localhost:5432/weclean_test?sslmode=disable' go test -count=1 -p 1 ./...
 
-# App
+# App: shared tests (JVM host + iOS simulator), Android build, iOS compile
 cd applications/facilitymanagement
-./gradlew :sharedLogic:allTests :sharedUI:allTests   # JVM host + iOS simulator tests
-./gradlew :androidApp:assembleDebug
+ANDROID_HOME=$HOME/Library/Android/sdk ./gradlew --console=plain --continue \
+  :sharedLogic:allTests :sharedUI:allTests :androidApp:assembleDebug :sharedUI:compileKotlinIosSimulatorArm64
 ```
+
+`-count=1` stops Go from reusing cached results, and `-p 1` keeps the test packages from sharing the test
+database at the same time. `--continue` runs every task even after one fails.
 
 What is tested:
 
@@ -106,6 +130,17 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push and on pull reque
 | `ios` | macOS | iOS simulator tests, iOS compile |
 
 CI uses the Gradle wrapper that is committed in the repository.
+
+### Keep the repository out of iCloud
+
+If the repository is in an iCloud-synced folder such as `~/Documents`, iCloud creates duplicate files in
+`build/` named like `name 2.kt`. They break the Kotlin build, and the iOS app crashes with
+"Resource with ID=... has more than one file". The fix is to move the repository outside iCloud
+(for example `~/dev`). As a stopgap, delete the duplicates from the repository root:
+
+```bash
+find . -path '*/build/*' -name '* [0-9].*' -delete
+```
 
 ## 4. Adding a feature
 

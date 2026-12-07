@@ -9,7 +9,8 @@ WeClean has three parts: a Kotlin Multiplatform mobile app, a Go REST server and
  │ WeCleanRepository                          │ ─────→ │ handlers  /api/...       │      │ by the app      │
  │   OfflineRepository (cache + outbox)       │        │ jobs (every minute):     │      └─────────────────┘
  │   BackendRepository (errors → messages)    │        │  shift reminders,        │
- │   Retrofit (Android) / Ktor (iOS)          │        │  overdue keys            │──→ FCM push (optional)
+ │   Retrofit (Android) / Ktor (iOS)          │        │  overdue keys,           │──→ FCM push (optional)
+ │                                            │        │  missed tasks            │
  └────────────────────────────────────────────┘        └──────────────────────────┘
 ```
 
@@ -45,6 +46,15 @@ WeClean has three parts: a Kotlin Multiplatform mobile app, a Go REST server and
 5. **Platform services**: NFC reader mode (Android) and CoreNFC (iOS), barcode scanning with Google's
    ML Kit code scanner (Android) and the camera on iOS, local notifications, photo picking.
 
+Newer screens and ViewModels:
+- `TeamScreen` / `TeamViewModel` – team management for managers and supervisors (opened from the app when
+  `approveOrders` is allowed): approve or decline pending sign-ins, change roles, deactivate people.
+- `ChecklistViewModel` – also assigns tasks to a person, sends problem reports (text and optional photo)
+  and lets managers resolve them.
+- `ShiftsViewModel` – clock in and out of your own shift today (`clock`).
+
+Clock-in, role changes and the role history are online only; they are not queued in the `Outbox`.
+
 The offline cache is stored as JSON files per signed-in user (`weclean-offline` in app storage). Android
 excludes it from backups.
 
@@ -61,21 +71,33 @@ Wi-Fi under Settings → Developer options. Release builds only talk HTTPS.
 | File | Endpoints / job |
 |---|---|
 | `main.go` | Startup, middleware, routes, Juan's original routes |
-| `auth.go`, `entra.go`, `roles.go` | Sign-in: Entra token validation or dev header; role checks |
+| `auth.go`, `entra.go`, `roles.go` | Sign-in: Entra token validation or dev header; role checks; team (`/api/users`, role changes and their audit log) |
 | `security.go` | Security headers, CORS, rate limit, body size limits |
 | `api.go`, `user.go` | `/api/me`, `/api/users`, shifts |
 | `products.go`, `stock.go` | Products, barcode lookup, cart, orders, approval, low stock, restocks |
 | `areas.go`, `tasks.go` | Areas, audits, checklists, task photos |
 | `keys.go`, `nfc.go`, `history.go` | Key sets, check-out/return, NFC tags, history, overdue |
+| `reports.go` | Problem reports per area: list, create, resolve |
 | `chat.go` | Conversations, messages, images, read receipts |
 | `notify.go`, `fcm.go` | Notification inbox, reminder jobs, optional FCM push |
 | `dashboard.go` | Manager dashboard figures |
-| `ops.go` | Idempotent writes (`Idempotency-Key`) |
+| `ops.go` | Idempotent writes (`Idempotency-Key`); shift, cart, order and key handlers, shift clock-in/out |
 | `healthcheck.go` | `/api/health` and the `-healthcheck` flag used by Docker |
 
 All app routes are under `/api` and need a signed-in user; see [API contract](../backlog/API_CONTRACT.md).
-A background loop runs every minute: a reminder 30 minutes before a shift, and overdue key sets (the
-holder's shift has ended, or 12 hours after check-out). Notifications are stored in `notifications` and
+New users who sign in with Entra get the role `Pending`; every `/api` route except `/api/health` answers
+403 until a manager gives them a role. `Inactive` (a deactivated account) is refused the same way.
+
+Newer endpoint groups:
+- **Team** (managers): `GET /api/users`, `PUT /api/users/:id/role`, `GET /api/users/role-changes`.
+- **Problem reports**: `GET`/`POST /api/areas/:id/reports`, `POST /api/reports/:id/resolve` (managers).
+- **Clock-in**: `POST /api/shifts/:id/clock-in` and `/clock-out`, only for the person on the shift.
+- **Task assignment** (managers): `PUT /api/tasks/:taskId/assignee`.
+
+Background jobs: `startJobs` calls `runJobs` (`notify.go`) every minute. It sends a reminder 30 minutes
+before a shift, flags overdue key sets (the holder's shift has ended, or 12 hours after check-out), and
+checks for missed tasks: when an area's last shift of the day has ended with unticked checklist tasks, the
+worker and the managers are told once (`shifts.missed_checked_at`). Notifications are stored in `notifications` and
 pushed with FCM when Firebase is configured; the app also polls `/api/notifications` every 30 seconds while
 open.
 
@@ -87,6 +109,11 @@ Configuration is environment variables only — see [server/README.md](../server
 columns the app needed (shifts, cart and orders, audits, key check-outs, checklists, notifications, chat,
 idempotency records, …). Juan's tables are only added to, never renamed or dropped; every addition is listed
 in [DATABASE_CHANGES.md](../backlog/DATABASE_CHANGES.md).
+
+`init.sql` only runs by itself on an empty volume. To bring an existing database up to date, the `migrate`
+service in `docker-compose.yml` re-runs the app additions block of `init.sql` on every `docker compose up`.
+It runs after the database is healthy, and the server waits until it has finished without errors. The block
+is safe to repeat, but it also re-inserts the demo seed rows if they are missing.
 
 ## Key decisions
 

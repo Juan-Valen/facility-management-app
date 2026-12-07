@@ -4,8 +4,20 @@ Every change the app needed, in the order it was added. All of it is in `databas
 that starts at `-- >>> WECLEAN APP ADDITIONS` (after your seed data). Your existing tables and columns are
 **not renamed or dropped**; only new tables/columns/indexes and seed rows were added.
 
-The block is idempotent (`IF NOT EXISTS`, `WHERE NOT EXISTS`, `ON CONFLICT DO NOTHING`), so an existing
-database can be updated without losing data:
+The block is idempotent (`IF NOT EXISTS`, `WHERE NOT EXISTS`, `ON CONFLICT DO NOTHING`), so it can run
+again on an existing database without losing data.
+
+### Updating an existing database
+
+With Docker there is nothing to run by hand any more. `docker-compose.yml` has a `migrate` service that
+re-runs the `WECLEAN APP ADDITIONS` block of `init.sql` on every `docker compose up`. It waits for the
+database to be healthy, and the server only starts after it has finished without errors
+(`ON_ERROR_STOP=1`). So a new Part is applied on the next start.
+
+**Caveat:** the block also holds the demo seed rows. If they are missing (for example you deleted them),
+they are inserted again.
+
+Without Docker, the same block can still be applied by hand:
 
 ```bash
 sed -n '/^-- >>> WECLEAN APP ADDITIONS/,$p' database/init.sql | psql -d facility_management
@@ -137,3 +149,43 @@ that is in git; fine for local use, change it on any real server.
 
 No schema change. `entra_oid` (part 0) now gets filled on a user's first Entra sign-in (matched by email),
 and from then on the object id decides who the caller is.
+
+## Part 15 — new sign-ins wait for a manager
+
+| Change | Why |
+|---|---|
+| `users_role_check` now also allows `'Pending'` (constraint dropped and re-added) | A new Entra sign-in with an unknown email gets a `users` row with role `Pending`. Every `/api` route answers 403 for it until a manager sets a real role. Sign-up is open in the tenant, so new accounts get nothing by default. In dev auth mode the new user gets the dev default role instead |
+
+## Part 16 — assigned checklist tasks
+
+| Change | Why |
+|---|---|
+| `area_tasks.assigned_to INT NULL → users` | A manager can assign a checklist task to one person (`PUT /api/tasks/:taskId/assignee`). NULL = not assigned. Pending and Inactive users can't be assigned |
+
+## Part 17 — team management
+
+| Change | Why |
+|---|---|
+| `users_role_check` now also allows `'Inactive'` | Deactivates an account (offboarding): no access, but the history is kept |
+| `role_changes` (id, user, `changed_by` → users, old_role, new_role, changed_at) + index on `changed_at DESC` | Audit log: every role change via `PUT /api/users/:id/role` writes a row. `GET /api/users/role-changes` shows the last 50 |
+
+Rules in `setUserRoleHandler` (`server/roles.go`): nobody changes their own role, only a Manager gives or
+removes the Manager role, and the last Manager can't be demoted or deactivated.
+
+## Part 18 — tasks-missed alert
+
+| Change | Why |
+|---|---|
+| `shifts.missed_checked_at TIMESTAMPTZ NULL` | "Checked once" marker for the every-minute missed-tasks job (`notifyMissedTasks`). When the last shift of the day in an area has ended with unticked tasks, the worker and the managers get a `tasks_missed` notification. Only shifts that ended in the last day are checked |
+
+## Part 19 — problem reports
+
+| Change | Why |
+|---|---|
+| `issue_reports` (id, area, `reported_by`, description ≤ 1000 chars, optional `photo_id` → `task_photos`, created_at, `resolved_by`, `resolved_at`) + partial index on open reports per area | Anyone can report a problem in an area, with an optional photo uploaded the same way as task photos. Managers are notified and mark it resolved |
+
+## Part 20 — clock in / out
+
+| Change | Why |
+|---|---|
+| `shifts.clocked_in_at`, `shifts.clocked_out_at` (`TIMESTAMPTZ NULL`) | Actual hours next to the planned ones. Only the person on the shift can clock in (once) and then out (once): `POST /api/shifts/:id/clock-in` and `/clock-out` |

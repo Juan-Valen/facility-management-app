@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs every check from CLAUDE_TASK.md: Go build + tests, shared KMP tests, Android debug build, iOS compile.
+# Runs every check: Go build + tests, shared KMP tests, Android debug build, iOS compile.
 # Go handler tests use TEST_DATABASE_URL (default: local weclean_test database; created if missing).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
