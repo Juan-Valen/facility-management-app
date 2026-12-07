@@ -19,12 +19,26 @@ services:
       timeout: 5s
       retries: 10
 
+  # Brings an existing database up to date on every start: re-runs the app additions of init.sql (safe to repeat).
+  migrate:
+    build: ./database
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-weclean}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    entrypoint: ["sh", "-c", "sed -n '/^-- >>> WECLEAN APP ADDITIONS/,$$p' /docker-entrypoint-initdb.d/01-init.sql | psql -q -v ON_ERROR_STOP=1 -h db -U \"$$POSTGRES_USER\" -d facility_management"]
+
   server:
     build: ./server
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-weclean}:${POSTGRES_PASSWORD}@db:5432/facility_management?sslmode=disable
       PORT: "8080"
