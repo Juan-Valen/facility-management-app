@@ -15,7 +15,7 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		3C24569DC016975A19613739 /* Exceptions for "iosApp" folder in "iosApp" target */ = {
+		3C24569DC016975A19613739 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
@@ -27,13 +27,21 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		12D65A643F02ADD1E1B2FB76 /* Configuration */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
 			path = Configuration;
 			sourceTree = "<group>";
 		};
 		205C7BF059E2CB4F504B6008 /* iosApp */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				3C24569DC016975A19613739 /* Exceptions for "iosApp" folder in "iosApp" target */,
+				3C24569DC016975A19613739 /* PBXFileSystemSynchronizedBuildFileExceptionSet */,
+			);
+			explicitFileTypes = {
+			};
+			explicitFolders = (
 			);
 			path = iosApp;
 			sourceTree = "<group>";
