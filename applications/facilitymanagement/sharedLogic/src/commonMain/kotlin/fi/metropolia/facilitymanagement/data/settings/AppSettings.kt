@@ -25,6 +25,16 @@ expect fun platformKeyValueStore(): KeyValueStore
 /** App version shown in Settings, e.g. "1.0 (1)". */
 expect fun appVersion(): String
 
+/**
+ * The app's own language as the OS keeps it ("fi", "en"), or null to follow the system. Same setting as the
+ * OS per-app language picker (Android 13+ LocaleManager, iOS AppleLanguages), so nothing is stored twice.
+ */
+expect fun appLanguage(): String?
+expect fun setAppLanguage(tag: String?)
+
+/** False where the OS has no per-app language (Android < 13): Settings hides the option. */
+expect fun appLanguageSupported(): Boolean
+
 enum class ThemeMode { System, Light, Dark }
 
 /** User preferences. [themeMode] is observable so the whole app re-themes immediately. */
@@ -37,6 +47,15 @@ class AppSettings(private val store: KeyValueStore) {
     fun setThemeMode(mode: ThemeMode) {
         store.putString(KEY_THEME, mode.name)
         _themeMode.value = mode
+    }
+
+    private val _language = MutableStateFlow(appLanguage())
+    /** Observable so the UI re-reads its strings at once (iOS); Android recreates the activity. */
+    val language: StateFlow<String?> = _language.asStateFlow()
+
+    fun setLanguage(tag: String?) {
+        setAppLanguage(tag)
+        _language.value = tag
     }
 
     /** Debug builds only: server base URL for a phone on the same Wi-Fi (e.g. http://192.168.1.20:8080/api/). */
@@ -55,7 +74,7 @@ class AppSettings(private val store: KeyValueStore) {
      */
     fun applyToApiConfig() {
         if (!ApiConfig.allowLocalHttp) return
-        serverUrl?.let { normalizeServerUrl(it) }?.let { ApiConfig.baseUrl = it }
+        serverUrl?.let { normalizeServerUrl(it) }?.takeUnless { isEmulatorOnly(it) }?.let { ApiConfig.baseUrl = it }
         if (demoData) {
             ApiConfig.useMockData = true
             ApiConfig.useMockChat = true
@@ -71,6 +90,11 @@ class AppSettings(private val store: KeyValueStore) {
          * "192.168.1.20:8080" → "http://192.168.1.20:8080/api/". Returns null if it isn't an http(s) URL
          * with a host. The path defaults to /api/ and always ends with "/".
          */
+        /** localhost / 10.0.2.2 reach this computer only from a simulator or emulator, where they are already the default; on a real phone a saved one would just break the built-in address. */
+        internal fun isEmulatorOnly(url: String): Boolean =
+            url.substringAfter("://").substringBefore('/').substringBeforeLast(':').removeSurrounding("[", "]").lowercase() in
+                setOf("localhost", "127.0.0.1", "::1", "10.0.2.2")
+
         fun normalizeServerUrl(raw: String): String? {
             var s = raw.trim()
             if (s.isEmpty() || s.any { it.isWhitespace() }) return null

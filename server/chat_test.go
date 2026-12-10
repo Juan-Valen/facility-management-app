@@ -167,3 +167,22 @@ func TestChatImages(t *testing.T) {
 	tc.json(manager, http.MethodDelete, base+"/messages/"+msg.ID, nil, http.StatusOK, nil)
 	tc.json(worker, http.MethodGet, base+"/images/"+up.ImageID, nil, http.StatusNotFound, nil)
 }
+
+// A deactivated participant's chat leaves the list: clients only know Manager/Supervisor/Worker.
+func TestChatConversationsHideInactive(t *testing.T) {
+	tc := newTestClient(t)
+	var before, after []ConversationJSON
+	tc.json(manager, http.MethodGet, "/api/chat/conversations", nil, http.StatusOK, &before)
+	if _, err := Db.Exec(`UPDATE users SET role = 'Inactive' WHERE email = $1`, worker); err != nil {
+		t.Fatal(err)
+	}
+	tc.json(manager, http.MethodGet, "/api/chat/conversations", nil, http.StatusOK, &after)
+	if len(after) != len(before)-1 {
+		t.Fatalf("before %d, after %d", len(before), len(after))
+	}
+	for _, c := range after {
+		if c.Participant.Role == RoleInactive || c.Participant.Role == RolePending {
+			t.Fatalf("leaked %+v", c.Participant)
+		}
+	}
+}

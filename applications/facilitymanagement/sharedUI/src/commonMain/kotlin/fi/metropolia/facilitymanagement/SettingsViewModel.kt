@@ -23,6 +23,8 @@ enum class ServerStatus { Checking, Online, Offline }
 @Immutable
 data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.System,
+    /** "en" / "fi", or null = follow the system. */
+    val language: String? = null,
     val userName: String = "",
     val userRole: String = "",
     val serverStatus: ServerStatus = ServerStatus.Checking,
@@ -49,6 +51,7 @@ class SettingsViewModel(
     private val _uiState = MutableStateFlow(
         SettingsUiState(
             themeMode = settings.themeMode.value,
+            language = settings.language.value,
             userName = Session.user?.name.orEmpty(),
             userRole = Session.user?.role.orEmpty(),
             serverUrl = ApiConfig.baseUrl,
@@ -76,6 +79,11 @@ class SettingsViewModel(
         _uiState.update { it.copy(themeMode = mode) }
     }
 
+    fun setLanguage(tag: String?) {
+        settings.setLanguage(tag)
+        _uiState.update { it.copy(language = tag) }
+    }
+
     /** Signed-in user and role, e.g. from GET me (part 5). */
     fun setUser(name: String, role: String) = _uiState.update { it.copy(userName = name, userRole = role) }
 
@@ -96,7 +104,8 @@ class SettingsViewModel(
             _uiState.update { it.copy(serverUrlError = text(Res.string.enter_an_address_like_192_168)) }
             return
         }
-        settings.serverUrl = url
+        // Saving the untouched default would pin it (and break when the Mac's IP changes): keep it automatic.
+        if (url != ApiConfig.baseUrl || settings.serverUrl != null) settings.serverUrl = url
         _uiState.update { it.copy(serverUrlDraft = url, restartNeeded = true, serverUrlError = null) }
     }
 

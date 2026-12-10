@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fi.metropolia.facilitymanagement.data.settings.ThemeMode
+import fi.metropolia.facilitymanagement.data.settings.appLanguageSupported
 
 private val ThemeMode.label: String
     @Composable get() = when (this) {
@@ -94,6 +95,24 @@ internal fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, onSignOut
                             RadioButton(selected = state.themeMode == mode, onClick = null)
                             Spacer(Modifier.width(10.dp))
                             Text(mode.label, color = WeColors.Ink, fontSize = 15.sp)
+                        }
+                    }
+                }
+            }
+        }
+        if (appLanguageSupported()) item(key = "language") {
+            Section(stringResource(Res.string.language)) {
+                Column(Modifier.selectableGroup()) {
+                    // Language names stay in their own language so they can be found from either one.
+                    listOf(null to stringResource(Res.string.follow_system), "en" to "English", "fi" to "Suomi").forEach { (tag, label) ->
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .selectable(selected = state.language == tag, onClick = { vm.setLanguage(tag) }, role = Role.RadioButton),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = state.language == tag, onClick = null)
+                            Spacer(Modifier.width(10.dp))
+                            Text(label, color = WeColors.Ink, fontSize = 15.sp)
                         }
                     }
                 }

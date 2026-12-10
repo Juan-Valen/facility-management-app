@@ -52,6 +52,16 @@ class AppSettingsTest {
     }
 
     @Test
+    fun savedEmulatorOnlyServerIsIgnored() {
+        ApiConfig.allowLocalHttp = true
+        for (saved in listOf("http://localhost:8080/api/", "127.0.0.1:8080", "http://10.0.2.2:8080/api/", "http://[::1]:8080/api/")) {
+            ApiConfig.baseUrl = "http://192.168.0.102:8080/api/"
+            AppSettings(InMemoryStore()).apply { serverUrl = saved }.applyToApiConfig()
+            assertEquals("http://192.168.0.102:8080/api/", ApiConfig.baseUrl, saved)
+        }
+    }
+
+    @Test
     fun lanHttpOnlyInDebug() {
         assertFalse(ApiConfig.isLocalDevServer("http", "192.168.1.20"))
         ApiConfig.allowLocalHttp = true

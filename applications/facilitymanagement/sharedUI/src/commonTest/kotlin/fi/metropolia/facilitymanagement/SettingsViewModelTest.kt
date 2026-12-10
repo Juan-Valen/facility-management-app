@@ -67,6 +67,15 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun savingUntouchedDefaultKeepsItAutomatic() {
+        ApiConfig.allowLocalHttp = true
+        val vm = vm()
+        vm.onServerUrlDraftChange(ApiConfig.baseUrl)
+        vm.saveServerUrl()
+        assertNull(AppSettings(store).serverUrl)
+    }
+
+    @Test
     fun badServerAddressShowsError() {
         ApiConfig.allowLocalHttp = true
         val vm = vm()

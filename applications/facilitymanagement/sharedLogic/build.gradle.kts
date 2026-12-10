@@ -55,3 +55,25 @@ kotlin {
         }
     }
 }
+// Debug iPhone builds: bake this Mac's Bonjour name (name.local; same on every Wi-Fi) into DEV_SERVER_HOST so a real iPhone on the
+// same Wi-Fi reaches the local server. Empty on CI, in Xcode Release builds, or when there is none.
+fun run(vararg cmd: String) = runCatching {
+    providers.exec { commandLine(*cmd); isIgnoreExitValue = true }.standardOutput.asText.get().trim()
+}.getOrDefault("")
+// macOS: Bonjour name; Windows 10+/Linux: the computer name, which also answers as NAME.local on the LAN.
+fun macHost() = run("scutil", "--get", "LocalHostName").ifEmpty { run("hostname").substringBefore('.') }
+    .takeIf { Regex("""[A-Za-z0-9-]+""").matches(it) }?.let { "$it.local" }
+val devServerHost = if (providers.environmentVariable("CI").isPresent ||
+    providers.environmentVariable("CONFIGURATION").orNull == "Release") "" else macHost() ?: ""
+val generateDevServerHost = tasks.register("generateDevServerHost") {
+    val out = layout.buildDirectory.dir("generated/devServerHost/iosMain")
+    val host = devServerHost
+    inputs.property("host", host)
+    outputs.dir(out)
+    doLast {
+        val f = out.get().file("fi/metropolia/facilitymanagement/data/remote/DevServerHost.kt").asFile
+        f.parentFile.mkdirs()
+        f.writeText("package fi.metropolia.facilitymanagement.data.remote\n\ninternal const val DEV_SERVER_HOST = \"$host\"\n")
+    }
+}
+kotlin.sourceSets.named("iosMain") { kotlin.srcDir(generateDevServerHost) }

@@ -1,8 +1,10 @@
 package fi.metropolia.facilitymanagement.data.settings
 
+import android.app.LocaleManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
+import android.os.LocaleList
 
 /** Set by the app at start (MainActivity): Android needs a Context for SharedPreferences. */
 object AndroidPlatform {
@@ -35,4 +37,18 @@ actual fun appVersion(): String {
     } catch (e: Exception) {
         "dev"
     }
+}
+
+actual fun appLanguageSupported(): Boolean = Build.VERSION.SDK_INT >= 33
+
+actual fun appLanguage(): String? {
+    if (Build.VERSION.SDK_INT < 33) return null
+    return AndroidPlatform.context?.getSystemService(LocaleManager::class.java)?.applicationLocales?.get(0)?.language
+}
+
+/** The system recreates the activity, so Compose resources load the new language. */
+actual fun setAppLanguage(tag: String?) {
+    if (Build.VERSION.SDK_INT < 33) return
+    AndroidPlatform.context?.getSystemService(LocaleManager::class.java)?.applicationLocales =
+        if (tag == null) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(tag)
 }

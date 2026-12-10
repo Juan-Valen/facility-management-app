@@ -19,3 +19,18 @@ actual fun appVersion(): String {
     val build = info?.get("CFBundleVersion") as? String
     return if (build != null) "$version ($build)" else version
 }
+
+private const val APPLE_LANGUAGES = "AppleLanguages"
+
+actual fun appLanguageSupported(): Boolean = true
+
+/** Only the app's own domain: standardUserDefaults would also return the system-wide list. */
+actual fun appLanguage(): String? {
+    val domain = NSBundle.mainBundle.bundleIdentifier?.let { NSUserDefaults.standardUserDefaults.persistentDomainForName(it) }
+    return ((domain?.get(APPLE_LANGUAGES) as? List<*>)?.firstOrNull() as? String)?.substringBefore('-')
+}
+
+actual fun setAppLanguage(tag: String?) {
+    val defaults = NSUserDefaults.standardUserDefaults
+    if (tag == null) defaults.removeObjectForKey(APPLE_LANGUAGES) else defaults.setObject(listOf(tag), APPLE_LANGUAGES)
+}

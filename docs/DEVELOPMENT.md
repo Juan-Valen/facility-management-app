@@ -68,9 +68,11 @@ and run on a Simulator.
 
 | Where the app runs | Server address it uses (debug) |
 |---|---|
+| Android phone | `http://<computer name>.local:8080/api/`, baked in by every debug build (macOS `scutil --get LocalHostName`, else `hostname` on Windows/Linux). Works on any Wi-Fi without rebuilding |
 | Android emulator | `http://10.0.2.2:8080/api/` (the computer's localhost) |
 | iOS Simulator | `http://localhost:8080/api/` |
-| Real phone | Settings → Developer options → Server address: the computer's Wi-Fi IP plus `:8080`, e.g. `192.168.1.20:8080` (same Wi-Fi) |
+| iPhone (Debug, built on a Mac) | `http://<Mac name>.local:8080/api/`, baked in the same way; the simulator uses `localhost` |
+| Any phone, manual override | Settings → Developer options → Server address: the computer's IP plus `:8080`, e.g. `192.168.1.20:8080` |
 
 **No server?** Settings → Developer options → **Demo data** runs the app on built-in sample data.
 
@@ -80,7 +82,10 @@ Developer options only exist in debug builds. Release builds use HTTPS only.
 
 Docker binds the server to `127.0.0.1` by default, so a phone can't reach it. To open it up, uncomment
 `BIND_ADDR=0.0.0.0` in `.env` and run `docker compose up -d` again. Then enter the computer's Wi-Fi IP
-plus `:8080` under Settings → Developer options → Server address. (`go run .` without Docker already
+plus `:8080` under Settings → Developer options → Server address. An Android debug build needs no address:
+it already points at the building computer's `name.local`, so changing Wi-Fi needs no rebuild. The phone and
+computer must be on the same Wi-Fi or hotspot, and `BIND_ADDR=0.0.0.0` must be set in `.env` (Windows: allow port
+8080 in the firewall). (`go run .` without Docker already
 listens on every network interface.)
 
 Only do this on a trusted network. In dev mode anyone who can reach the server can act as any user by

@@ -60,7 +60,7 @@ excludes it from backups.
 
 ### Server address
 
-`ApiConfig.baseUrl` — debug builds default to `http://10.0.2.2:8080/api/` on the Android emulator and
+`ApiConfig.baseUrl` — debug builds default to `http://<building computer's name>.local:8080/api/` on a real Android phone (baked in at build time; the emulator keeps `10.0.2.2`) and
 `http://localhost:8080/api/` on the iOS Simulator; a real phone can be pointed at a computer on the same
 Wi-Fi under Settings → Developer options. Release builds only talk HTTPS.
 

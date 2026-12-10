@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shows Settings > Apps > WeClean > Language (Android 13+). Keep in sync with composeResources/values-*. -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+    <locale android:name="fi" />
+</locale-config>

@@ -220,6 +220,7 @@ func loadConversations(ctx context.Context, userID, conv int) ([]ConversationJSO
 		LEFT JOIN LATERAL (SELECT m.message_id, m.sent_at FROM messages m WHERE m.conversation_id = c.conversation_id
 		                   ORDER BY m.sent_at DESC, m.message_id DESC LIMIT 1) lm ON TRUE
 		WHERE me.user_id = $1 AND ($2 = 0 OR c.conversation_id = $2)
+		  AND o.role NOT IN ('Pending', 'Inactive') -- same rule as contacts/canChat; history is kept
 		ORDER BY 6 DESC`, userID, conv)
 	if err != nil {
 		return nil, err

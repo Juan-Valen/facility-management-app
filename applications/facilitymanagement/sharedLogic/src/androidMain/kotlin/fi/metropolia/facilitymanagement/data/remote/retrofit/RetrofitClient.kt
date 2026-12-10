@@ -5,6 +5,7 @@ import fi.metropolia.facilitymanagement.data.remote.ApiJson
 import fi.metropolia.facilitymanagement.data.remote.Endpoints
 import fi.metropolia.facilitymanagement.data.remote.Session
 import kotlinx.coroutines.runBlocking
+import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -13,6 +14,9 @@ import okhttp3.Response
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.io.IOException
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 
 /** Auth/transport failure. Must be an IOException so OkHttp reports it instead of crashing its thread. */
@@ -57,6 +61,31 @@ internal class AuthInterceptor : Interceptor {
     }
 }
 
+/**
+ * `name.local` (the dev Mac on the same Wi-Fi, debug builds): mDNS answers get lost now and then, and Android caches a
+ * failed lookup for 10 s by exact name, so retry with the name in a different letter case (DNS ignores case, the cache
+ * doesn't). IPv4 first: the dev server doesn't listen on IPv6. Every other host uses the system resolver unchanged.
+ */
+internal class LocalHostDns(
+    private val attempts: Int = 4,
+    private val retryDelayMs: Long = 300,
+    private val system: Dns = Dns.SYSTEM,
+) : Dns {
+    override fun lookup(hostname: String): List<InetAddress> {
+        if (!hostname.endsWith(".local", ignoreCase = true)) return system.lookup(hostname)
+        var last: UnknownHostException? = null
+        for (i in 0 until attempts) {
+            if (i > 0) Thread.sleep(retryDelayMs)
+            try {
+                return system.lookup(hostname.take(i).uppercase() + hostname.drop(i)).sortedBy { it !is Inet4Address }
+            } catch (e: UnknownHostException) {
+                last = e
+            }
+        }
+        throw last ?: UnknownHostException(hostname)
+    }
+}
+
 object RetrofitClient {
 
     fun okHttpClient(vararg extraInterceptors: Interceptor): OkHttpClient =
@@ -65,6 +94,7 @@ object RetrofitClient {
             .apply { extraInterceptors.forEach { addInterceptor(it) } }
             .followRedirects(false)
             .followSslRedirects(false)
+            .dns(LocalHostDns())
             .connectTimeout(ApiConfig.TIMEOUT_MS, TimeUnit.MILLISECONDS)
             .readTimeout(ApiConfig.TIMEOUT_MS, TimeUnit.MILLISECONDS)
             .callTimeout(ApiConfig.TIMEOUT_MS, TimeUnit.MILLISECONDS)

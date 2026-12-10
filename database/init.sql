@@ -297,7 +297,7 @@ VALUES
 ALTER TABLE users ADD COLUMN IF NOT EXISTS role VARCHAR(20) NOT NULL DEFAULT 'Worker';
 DO $$ BEGIN
     ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('Manager', 'Supervisor', 'Worker'));
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+EXCEPTION WHEN duplicate_object OR check_violation THEN NULL; END $$; -- Part 17 sets the final role check
 ALTER TABLE users ADD COLUMN IF NOT EXISTS entra_oid UUID NULL UNIQUE;  -- "oid" claim of the sign-in token
 
 -- Central (warehouse) stock that the Supplies screen shows and orders draw from.
@@ -665,8 +665,7 @@ CREATE TABLE IF NOT EXISTS restock_items
 
 /* -- Part 15: new Entra sign-ins wait for a manager -- */
 -- 'Pending' = signed up but not approved: every /api route answers 403 until a manager sets a real role.
-ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
-ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('Manager', 'Supervisor', 'Worker', 'Pending'));
+-- The role check is set once in Part 17: re-adding a narrower one here broke re-runs once an 'Inactive' user existed.
 
 /* -- Part 16: managers assign checklist tasks to a person -- */
 ALTER TABLE area_tasks ADD COLUMN IF NOT EXISTS assigned_to INT NULL REFERENCES users (user_id);

@@ -18,13 +18,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        // Debug builds may use the local dev server (http://10.0.2.2:8080) from the emulator.
+        // Debug builds may use the local dev server: the building Mac's Wi-Fi IP (same Wi-Fi, no USB needed).
         val debug = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         ApiConfig.allowLocalHttp = debug
+        // Emulator keeps 10.0.2.2: it can't resolve the Mac's .local name.
+        val emulator = Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish"
+        if (debug && !emulator && BuildConfig.DEV_SERVER_HOST.isNotEmpty()) ApiConfig.baseUrl = "http://${BuildConfig.DEV_SERVER_HOST}:8080/api/"
         AndroidPlatform.init(this)
         CrashReporting.start(applicationContext)
         Settings.app.applyToApiConfig() // debug: saved server address / demo data
-        // Android 17+ blocks 10.0.2.2 (local network) without this permission; release builds don't declare it.
+        // Android 17+ blocks the local network (dev server) without this permission; release builds don't declare it.
         if (debug && Build.VERSION.SDK_INT >= 37 && checkSelfPermission(LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(LOCAL_NETWORK), 1)
         }

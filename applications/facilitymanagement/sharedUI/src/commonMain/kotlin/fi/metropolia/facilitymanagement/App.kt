@@ -47,6 +47,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -83,6 +84,7 @@ fun App(onSignOut: (() -> Unit)? = null) {
     val checklistVm: ChecklistViewModel = viewModel { ChecklistViewModel() }
     val teamVm: TeamViewModel = viewModel { TeamViewModel() }
     val themeMode by Settings.app.themeMode.collectAsState()
+    val language by Settings.app.language.collectAsState()
 
     val nav by mainVm.uiState.collectAsState()
     // App only observes the small slices it needs; each screen collects its own state,
@@ -191,7 +193,8 @@ fun App(onSignOut: (() -> Unit)? = null) {
     // An open chat is full screen (own top bar, input at the bottom), like WhatsApp.
     val fullScreenChat = nav.selectedTab == MainTab.Chats && chatThreadOpen
 
-    WeCleanTheme(themeMode) {
+    // key: a new language rebuilds the UI so every string is read again (iOS switches live; Android recreates the activity).
+    WeCleanTheme(themeMode) { key(language) {
         Scaffold(
             containerColor = WeColors.Canvas,
             snackbarHost = { SnackbarHost(snackbar) },
@@ -290,7 +293,7 @@ fun App(onSignOut: (() -> Unit)? = null) {
             }
             }
         }
-    }
+    } }
 }
 
 /** "Offline – changes will sync" strip under the header; read out by TalkBack/VoiceOver when it changes. */
