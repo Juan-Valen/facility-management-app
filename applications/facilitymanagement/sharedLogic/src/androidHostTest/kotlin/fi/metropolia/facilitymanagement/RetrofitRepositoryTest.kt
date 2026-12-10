@@ -111,4 +111,18 @@ class RetrofitRepositoryTest {
         assertTrue(insecure.getKeys().isFailure)
         assertTrue(requests.isEmpty())
     }
+
+    @Test
+    fun nfcTagLookupAndRegistration() = runTest {
+        nextBody = """{"id":"1","name":"Key set 1.1","tag":"04A23B1C5D6E80","area":"HQ","checkedOutBy":null}"""
+        assertEquals("1", repo.findKeyByTag("04A23B1C5D6E80").getOrThrow()!!.id)
+        repo.registerKeyTag("1", "04A23B1C5D6E80").getOrThrow()
+        assertEquals(listOf("GET /api/keys/by-tag/04A23B1C5D6E80", "PUT /api/keys/1/tag"), requests.map { "${it.method} ${it.url.encodedPath}" })
+        assertEquals("""{"uid":"04A23B1C5D6E80"}""", requests[1].bodyText())
+        nextCode = 404
+        nextBody = """{"message":"unknown tag"}"""
+        assertEquals(null, repo.findKeyByTag("04FFFFFFFFFFFF").getOrThrow())
+        nextCode = 409
+        assertIs<ApiHttpException>(repo.registerKeyTag("2", "04A23B1C5D6E80").exceptionOrNull())
+    }
 }

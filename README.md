@@ -1,64 +1,109 @@
+![WeClean](docs/weclean-thumbnail.png)
+
 # WeClean Facility Management
 
-WeClean is a Kotlin Multiplatform app for cleaning teams. It brings shift planning, supplies, work areas, and key tracking together in one place on Android and iOS.
+WeClean is a mobile app for cleaning teams. Workers see their shifts and checklists, take supplies, check key
+sets in and out with NFC and chat with their manager. Managers plan shifts, approve orders, restock and follow
+the work on a dashboard. It runs on **Android and iOS** from one Kotlin Multiplatform code base, talks to a
+**Go** server, and stores everything in **PostgreSQL**.
 
-## Where the project is now
+<p>
+<img src="docs/screenshots/android/areas.png" width="160" alt="Areas">
+<img src="docs/screenshots/android/supplies.png" width="160" alt="Supplies">
+<img src="docs/screenshots/android/keys.png" width="160" alt="Keys">
+<img src="docs/screenshots/android/shifts.png" width="160" alt="Shifts">
+<img src="docs/screenshots/android/dashboard.png" width="160" alt="Dashboard">
+</p>
 
-The first version of the shared frontend is complete. The app has screens for Shifts, Supplies, Cart, Areas, Keys, and Chats (WhatsApp-style messaging between managers, supervisors and workers), and each screen currently uses local mock data. The networking layer is in place (Retrofit on Android, Ktor on iOS), but the app has not yet been connected to a running backend.
+## Features
 
-A few things are still demos: barcode entry is manual, NFC checks are simulated, and there is no sign-in screen yet.
+| Area | What it does |
+|---|---|
+| **Areas & checklists** | Each work area shows its chemicals and key rings, a custodial audit log, and today's checklist. Tasks are ticked with optional photo proof. Managers add, rename, reorder (⋮ menu), assign and remove tasks. Anyone can report a problem in an area, with an optional photo; managers resolve it. When an area's last shift of the day ends with unticked tasks, the worker and the managers get an alert |
+| **Supplies** | Search by name, ID or barcode (camera scan), cart and checkout. Workers' orders wait for a manager's approval. Low-stock alerts lead to a suggested reorder list; deliveries are added back to stock |
+| **Keys & NFC** | Every key set carries an NFC sticker. Scan it to look the set up, check it out, return it or verify it. Managers register new tags. Each set has a check-out history; sets not returned after the shift are flagged as overdue |
+| **Shifts** | Week and month view. Managers plan, edit and delete shifts, and can repeat a shift weekly for up to 12 weeks. A shift that overlaps another shift of the same person is refused. Workers clock in and out of their own shift |
+| **Chats** | One-to-one chat with photos, replies, quick answers, read receipts and deletion |
+| **Dashboard** | For managers: each area's checklist progress today, tasks done per person this week, and tasks done, supplies used, keys out and low stock over the last 7 days, as charts or tables |
+| **Notifications** | Shift starting soon, task assigned, tasks missed, problem reported, role changed, key overdue, order waiting for approval or decided, low stock, new chat messages |
+| **Offline** | Recent data stays readable without a connection. Cart changes, orders, key check-outs/returns and ticked tasks are queued and sent when the phone is back online. Tap the offline banner to sync now |
+| **Languages & themes** | English and Finnish (follows the phone's language), light and dark theme, screen-reader labels |
+| **Roles** | Manager, Supervisor and Worker. The server checks every request; the app hides what a role can't do |
+| **Team** | New sign-ins wait as Pending until a manager approves them. Managers change roles and deactivate people (Inactive, history kept). Every role change is logged |
 
-## What the team is working on
+## Quick start
 
-- **Tanvir:** completed the initial shared frontend, ViewModels, mock data flow, Ktor client (iOS), Retrofit client (Android), and tests.
-- **Quang Minh:** is taking the improvement pass. Review the app as a user, polish the screens and interactions, fix issues you find, and summarize what changed so the team can review it.
-- **Juan:** is responsible for the backend, database, and sign-in work. The endpoints and expected payloads are described in the [API contract](backlog/API_CONTRACT.md).
-
-Once the backend is available, connect the app to it and verify the main flows on Android and iOS. Keep mock mode enabled until that works end to end. NFC, camera scanning, and detail screens can be picked up if they are part of the agreed delivery.
-
-## Try the app
-
-You’ll need Android Studio with Kotlin Multiplatform support. To run on iOS, you’ll also need macOS and Xcode.
-
-From the repository root:
+You need JDK 21, Android Studio (with Kotlin Multiplatform) and, for iOS, a Mac with Xcode. For the server:
+Go 1.25 and PostgreSQL 16, or Docker.
 
 ```bash
+# 1. Server + database in Docker (http://127.0.0.1:8080)
+cp .env.example .env              # set POSTGRES_PASSWORD
+docker compose up --build -d     # the migrate service updates the database schema on every start
+
+# 2. Android app on an emulator (debug builds reach the server at 10.0.2.2:8080)
 cd applications/facilitymanagement
-./gradlew :androidApp:assembleDebug
+./gradlew :androidApp:installDebug
 ```
 
-You can also run the `androidApp` configuration from Android Studio. To launch iOS, open `applications/facilitymanagement/iosApp/iosApp.xcodeproj` in Xcode.
+### Setting up `.env`
 
-The app uses mock data by default, so you can explore the screens without a backend.
+Each person makes their own `.env`. It holds passwords, so never commit it or send it to anyone; git
+already ignores it.
 
-## Run the tests
+1. Copy the template: `cp .env.example .env`
+2. Open `.env` and set `POSTGRES_PASSWORD` to any password you like. It only has to match on your own
+   machine.
+3. To test on a real phone on the same Wi-Fi, remove the `#` in front of `BIND_ADDR=0.0.0.0`. Then, in
+   the app, open Settings → Server address and enter your computer's Wi-Fi IP, for example
+   `192.168.0.102:8080`. Only do this on a trusted network, because dev sign-in lets anyone act as any
+   user.
+4. Start everything with `docker compose up -d --build`. The database is created on the first start and
+   updated automatically on every start after that.
 
-From `applications/facilitymanagement`:
+Leave the other settings as they are for local development. `AUTH_MODE=entra` and the `ENTRA_*` values
+are only needed for real Microsoft sign-in (see [deployment](backlog/DEPLOYMENT.md)).
 
-```bash
-./gradlew :sharedLogic:testAndroidHostTest :sharedUI:testAndroidHostTest
+For iOS, open `applications/facilitymanagement/iosApp/iosApp.xcodeproj` in Xcode and run it on the
+Simulator; it reaches the server at `localhost:8080`. Without a server, turn on **Demo data** under
+Settings → Developer options (debug builds) to try the app with built-in sample data.
+
+Running everything without Docker, on a real phone, and the full test suite: see the
+[developer guide](docs/DEVELOPMENT.md).
+
+## Documentation
+
+| Document | For |
+|---|---|
+| [User guide](docs/USER_GUIDE.md) | What each screen does, per role |
+| [Architecture](docs/ARCHITECTURE.md) | How the app, server and database fit together |
+| [Developer guide](docs/DEVELOPMENT.md) | Setup, running, testing, CI, adding features |
+| [Security](docs/SECURITY.md) | Sign-in, permissions, data protection |
+| [API contract](backlog/API_CONTRACT.md) | Every REST endpoint and payload |
+| [Database changes](backlog/DATABASE_CHANGES.md) | Tables and columns the app added to the schema |
+| [Server](server/README.md) | Server configuration (environment variables) and tests |
+| [Deployment](backlog/DEPLOYMENT.md) | Docker, HTTPS, Firebase and Apple setup |
+
+## Repository layout
+
+```
+applications/facilitymanagement/   The mobile app (Kotlin Multiplatform)
+  androidApp/                      Android entry point, sign-in, push, crash reporting
+  iosApp/                          iOS entry point (SwiftUI host, sign-in)
+  sharedUI/                        Compose screens, ViewModels, strings (English + Finnish)
+  sharedLogic/                     Models, repositories, offline cache, API clients
+server/                            Go REST API (Echo) + Dockerfile
+database/                          PostgreSQL schema and seed data (init.sql) + Dockerfile
+backlog/                           API contract, database changes, deployment notes
+docs/                              This documentation and screenshots
+scripts/check.sh                   Runs every check (server, shared tests, Android, iOS)
+docker-compose.yml                 Server + database for local use or self-hosting
 ```
 
-On macOS with Xcode, you can also run the iOS simulator tests:
+## Team
 
-```bash
-./gradlew :sharedLogic:iosSimulatorArm64Test :sharedUI:iosSimulatorArm64Test
-```
+- **Tanvir** – mobile app (shared UI and logic, Android and iOS), app-side API and the server endpoints for the app
+- **Juan** – database and the original server
+- **Quang Minh** – barcode scanning and UI improvements
 
-The tests cover date helpers, API requests, and ViewModel behavior.
-
-## How the app is organized
-
-```
-applications/facilitymanagement/
-├── androidApp/   Android entry point
-├── iosApp/       iOS app and SwiftUI host
-├── sharedUI/     Compose screens, ViewModels, and navigation
-└── sharedLogic/  Models, repositories, mock data, Ktor API client (iOS), Retrofit client (androidMain)
-```
-
-Android and iOS both use the shared Compose UI. The screens call ViewModels, which use `WeCleanRepository`. `ServiceLocator` chooses the in-memory `MockRepository` or the real backend through `createRemoteRepository()`: **Android uses `RetrofitRepository`** (Retrofit + OkHttp, `androidMain/.../remote/retrofit/`) and **iOS uses `RemoteRepository`** (Ktor + Darwin). Retrofit only runs on the JVM, so iOS keeps Ktor. Both follow the same endpoints and auth rules in `backlog/API_CONTRACT.md`.
-
-To connect a backend, follow the setup notes and endpoint definitions in [the API contract](backlog/API_CONTRACT.md). The Android emulator uses `http://10.0.2.2:8080/api/`; the iOS simulator uses `http://localhost:8080/api/`. A physical device needs the development computer’s LAN address.
-
-The app currently allows cleartext HTTP for local development. Use HTTPS and remove the development-only allowances before a production release.
+Metropolia University of Applied Sciences, Software Engineering project.

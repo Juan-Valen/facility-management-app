@@ -1,5 +1,7 @@
 package fi.metropolia.facilitymanagement
 
+import org.jetbrains.compose.resources.StringResource
+import fi.metropolia.facilitymanagement.resources.*
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -23,8 +25,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** Quick filters above the chat list (WhatsApp-style chips). */
-enum class ChatFilter(val label: String) {
-    All("All"), Unread("Unread"), Managers("Managers"), Supervisors("Supervisors"), Workers("Workers");
+enum class ChatFilter(val label: StringResource) {
+    All(Res.string.chat_filter_all), Unread(Res.string.chat_filter_unread), Managers(Res.string.chat_filter_managers),
+    Supervisors(Res.string.chat_filter_supervisors), Workers(Res.string.chat_filter_workers);
 
     fun accepts(c: Conversation): Boolean = when (this) {
         All -> true
@@ -36,9 +39,9 @@ enum class ChatFilter(val label: String) {
 }
 
 /** One-tap answers above the input. Managers/supervisors and workers need different ones. */
-fun quickRepliesFor(role: ChatRole?): List<String> = when (role) {
-    ChatRole.Worker -> listOf("On my way", "Area done ✅", "Need supplies", "Running late", "Thanks!")
-    else -> listOf("Approved ✅", "On it 👍", "Please send a photo", "Call me when you can", "Thanks!")
+fun quickRepliesFor(role: ChatRole?): List<StringResource> = when (role) {
+    ChatRole.Worker -> listOf(Res.string.qr_on_my_way, Res.string.qr_area_done, Res.string.qr_need_supplies, Res.string.qr_running_late, Res.string.qr_thanks)
+    else -> listOf(Res.string.qr_approved, Res.string.qr_on_it, Res.string.qr_send_photo, Res.string.qr_call_me, Res.string.qr_thanks)
 }
 
 /** Download state of a chat photo. */
@@ -125,7 +128,7 @@ data class ChatUiState(
     val canLoadOlder: Boolean
         get() = openConversationId.let { it != null && it !in historyComplete && it !in loadingOlder && openMessages.isNotEmpty() }
     val isLoadingOlder: Boolean get() = openConversationId in loadingOlder
-    val quickReplies: List<String> get() = quickRepliesFor(me?.role)
+    val quickReplies: List<StringResource> get() = quickRepliesFor(me?.role)
 }
 
 /**
@@ -214,7 +217,7 @@ class ChatViewModel(
                     s.copy(conversations = list.map { c -> if (c.id == s.openConversationId) c.copy(unreadCount = 0) else c })
                 }
             }
-            .onFailure { if (showSpinner) messagesBus.show("Couldn't load chats") }
+            .onFailure { if (showSpinner) messagesBus.show(text(Res.string.couldn_t_load_chats)) }
         if (showSpinner) _uiState.update { it.copy(isLoading = false) }
     }
 
@@ -232,7 +235,7 @@ class ChatViewModel(
             viewModelScope.launch {
                 repository.getContacts()
                     .onSuccess { list -> _uiState.update { it.copy(contacts = list) } }
-                    .onFailure { messagesBus.show("Couldn't load contacts") }
+                    .onFailure { messagesBus.show(text(Res.string.couldn_t_load_contacts)) }
             }
         }
     }
@@ -250,7 +253,7 @@ class ChatViewModel(
                     }
                     openConversation(conv.id)
                 }
-                .onFailure { messagesBus.show("Couldn't start chat with ${contact.name}") }
+                .onFailure { messagesBus.show(text(Res.string.couldn_t_start_chat_with_x, contact.name)) }
         }
     }
 
@@ -293,7 +296,7 @@ class ChatViewModel(
     fun onPhotoPicked(jpeg: ByteArray) {
         val id = _uiState.value.openConversationId ?: return
         if (jpeg.isEmpty() || jpeg.size > MAX_IMAGE_BYTES) {
-            messagesBus.show("This photo is too large to send")
+            messagesBus.show(text(Res.string.this_photo_is_too_large_to))
             return
         }
         _uiState.update { it.copy(pendingPhotos = it.pendingPhotos + (id to jpeg)) }
@@ -323,7 +326,7 @@ class ChatViewModel(
         post(text)
     }
 
-    fun onMessageCopied() = messagesBus.show("Message copied")
+    fun onMessageCopied() = messagesBus.show(text(Res.string.message_copied))
 
     /** Only messages the server has stored can be quoted (their id is final). */
     fun startReply(message: ChatMessage) {
@@ -356,7 +359,7 @@ class ChatViewModel(
                 .onSuccess { tombstone -> replaceMessage(conversationId, message.id, tombstone); touchConversation(conversationId, tombstone, force = true) }
                 .onFailure {
                     replaceMessage(conversationId, message.id, message)
-                    messagesBus.show("Couldn't delete the message")
+                    messagesBus.show(text(Res.string.couldn_t_delete_the_message))
                 }
         }
     }
@@ -374,7 +377,7 @@ class ChatViewModel(
                     if (older.isNotEmpty()) merge(id, older)
                     if (older.size < CHAT_PAGE_SIZE) _uiState.update { it.copy(historyComplete = it.historyComplete + id) }
                 }
-                .onFailure { messagesBus.show("Couldn't load older messages") }
+                .onFailure { messagesBus.show(text(Res.string.couldn_t_load_older_messages)) }
             _uiState.update { it.copy(loadingOlder = it.loadingOlder - id) }
         }
     }
@@ -439,7 +442,7 @@ class ChatViewModel(
 
     private fun markFailed(conversationId: String, local: ChatMessage) {
         replaceMessage(conversationId, local.id, local.copy(status = MessageStatus.Failed))
-        messagesBus.show("Message not sent. Tap it to retry.")
+        messagesBus.show(text(Res.string.message_not_sent_tap_it_to))
     }
 
     /** Uploads the photo of an unsent message once (a retry reuses the imageId). Returns the server imageId or null. */
@@ -480,7 +483,7 @@ class ChatViewModel(
     private suspend fun syncMessages(conversationId: String, full: Boolean, markUnread: Boolean = false): Boolean {
         val after = if (full) null else cursors[conversationId]
         val incoming = repository.getMessages(conversationId, after).getOrNull() ?: run {
-            if (full) messagesBus.show("Couldn't load messages")
+            if (full) messagesBus.show(text(Res.string.couldn_t_load_messages))
             return false
         }
         // A first page shorter than a full page means the whole history is loaded.

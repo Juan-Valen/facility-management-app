@@ -1,5 +1,6 @@
 package fi.metropolia.facilitymanagement.data.remote.retrofit
 
+import retrofit2.http.PATCH
 import fi.metropolia.facilitymanagement.data.Area
 import fi.metropolia.facilitymanagement.data.AreaStats
 import fi.metropolia.facilitymanagement.data.Cart
@@ -7,7 +8,17 @@ import fi.metropolia.facilitymanagement.data.ChatMessage
 import fi.metropolia.facilitymanagement.data.ChatUser
 import fi.metropolia.facilitymanagement.data.Conversation
 import fi.metropolia.facilitymanagement.data.KeyItem
+import fi.metropolia.facilitymanagement.data.Me
+import fi.metropolia.facilitymanagement.data.AppNotification
+import fi.metropolia.facilitymanagement.data.remote.DeviceRequest
+import fi.metropolia.facilitymanagement.data.remote.ReadNotificationsRequest
+import fi.metropolia.facilitymanagement.data.Checklist
+import fi.metropolia.facilitymanagement.data.remote.AddTaskRequest
+import fi.metropolia.facilitymanagement.data.remote.TickTaskRequest
+import fi.metropolia.facilitymanagement.data.remote.TaskPhotoResponse
 import fi.metropolia.facilitymanagement.data.OrderSummary
+import fi.metropolia.facilitymanagement.data.UserSummary
+import fi.metropolia.facilitymanagement.data.remote.NewShiftRequest
 import fi.metropolia.facilitymanagement.data.Product
 import fi.metropolia.facilitymanagement.data.Shift
 import fi.metropolia.facilitymanagement.data.remote.AddToCartRequest
@@ -20,16 +31,22 @@ import fi.metropolia.facilitymanagement.data.remote.KeyVerifyResponse
 import fi.metropolia.facilitymanagement.data.remote.LoginRequest
 import fi.metropolia.facilitymanagement.data.remote.LoginResponse
 import fi.metropolia.facilitymanagement.data.remote.NewProductRequest
+import fi.metropolia.facilitymanagement.data.remote.RegisterTagRequest
 import fi.metropolia.facilitymanagement.data.remote.SendMessageRequest
 import fi.metropolia.facilitymanagement.data.remote.SetQuantityRequest
 import fi.metropolia.facilitymanagement.data.remote.StartChatRequest
 import fi.metropolia.facilitymanagement.data.remote.UploadImageResponse
 import retrofit2.Response
+import fi.metropolia.facilitymanagement.data.remote.RestockRequest
+import fi.metropolia.facilitymanagement.data.remote.MinStockRequest
+import fi.metropolia.facilitymanagement.data.Restock
 import okhttp3.RequestBody
 import okhttp3.ResponseBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Header
+import retrofit2.http.HTTP
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -47,6 +64,54 @@ interface WeCleanService {
     suspend fun login(@Body request: LoginRequest): LoginResponse
 
     // Shifts
+    @GET(Endpoints.ME)
+    suspend fun getMe(): Me
+
+    @GET(Endpoints.USERS)
+    suspend fun getUsers(): List<UserSummary>
+
+    @GET(Endpoints.ROLE_CHANGES)
+    suspend fun getRoleChanges(): List<fi.metropolia.facilitymanagement.data.RoleChange>
+
+    @PUT("users/{id}/role")
+    suspend fun setUserRole(@Path("id") id: String, @Body request: fi.metropolia.facilitymanagement.data.remote.RoleRequest): Response<Unit>
+
+    @POST(Endpoints.SHIFTS)
+    suspend fun createShift(@Body request: NewShiftRequest): Shift
+
+    @POST("shifts/{id}/clock-in")
+    suspend fun clockIn(@Path("id") id: String): Shift
+
+    @POST("shifts/{id}/clock-out")
+    suspend fun clockOut(@Path("id") id: String): Shift
+
+    @PUT("shifts/{id}")
+    suspend fun updateShift(@Path("id") id: String, @Body request: NewShiftRequest): Shift
+
+    @DELETE("shifts/{id}")
+    suspend fun deleteShift(@Path("id") id: String): Response<Unit>
+
+    @GET(Endpoints.ORDERS_PENDING)
+    suspend fun getPendingOrders(): List<OrderSummary>
+
+    @GET(Endpoints.PRODUCTS_LOW_STOCK)
+    suspend fun getLowStock(): List<Product>
+
+    @GET(Endpoints.DASHBOARD)
+    suspend fun getDashboard(): fi.metropolia.facilitymanagement.data.Dashboard
+
+    @PUT("products/{id}/min-stock")
+    suspend fun setMinStock(@Path("id") productId: String, @Body request: MinStockRequest): Product
+
+    @POST(Endpoints.RESTOCKS)
+    suspend fun receiveRestock(@Body request: RestockRequest): Restock
+
+    @POST("orders/{id}/approve")
+    suspend fun approveOrder(@Path("id") id: String): OrderSummary
+
+    @POST("orders/{id}/reject")
+    suspend fun rejectOrder(@Path("id") id: String): OrderSummary
+
     @GET(Endpoints.SHIFTS)
     suspend fun getShifts(@Query("from") from: String, @Query("to") to: String): List<Shift>
 
@@ -86,7 +151,7 @@ interface WeCleanService {
     suspend fun clearCart(): Cart
 
     @POST(Endpoints.CART_CHECKOUT)
-    suspend fun checkout(): OrderSummary
+    suspend fun checkout(@Header("Idempotency-Key") clientId: String? = null): OrderSummary
 
     // Orders
     @GET(Endpoints.ORDERS)
@@ -106,14 +171,75 @@ interface WeCleanService {
     suspend fun verifyKeyRing(@Path("keyRingId") keyRingId: String, @Body request: KeyVerifyRequest): KeyVerifyResponse
 
     // Keys
+    @POST(Endpoints.DEVICES)
+    suspend fun registerDevice(@Body request: DeviceRequest): Response<Unit>
+
+    @HTTP(method = "DELETE", path = Endpoints.DEVICES, hasBody = true)
+    suspend fun unregisterDevice(@Body request: DeviceRequest): Response<Unit>
+
+    @GET(Endpoints.NOTIFICATIONS)
+    suspend fun getNotifications(@Query("after") after: String?): List<AppNotification>
+
+    @POST(Endpoints.NOTIFICATIONS_READ)
+    suspend fun markNotificationsRead(@Body request: ReadNotificationsRequest): Response<Unit>
+
+    @GET("areas/{id}/tasks")
+    suspend fun getChecklist(@Path("id") areaId: String, @Query("date") date: String?): Checklist
+
+    @POST("areas/{id}/tasks")
+    suspend fun addAreaTask(@Path("id") areaId: String, @Body request: AddTaskRequest): Checklist
+
+    @DELETE("tasks/{id}")
+    suspend fun removeAreaTask(@Path("id") taskId: String): Response<Unit>
+
+    @PATCH("tasks/{id}")
+    suspend fun editAreaTask(@Path("id") taskId: String, @Body request: fi.metropolia.facilitymanagement.data.remote.EditTaskRequest): Checklist
+
+    @PUT("tasks/{id}/assignee")
+    suspend fun assignTask(@Path("id") taskId: String, @Body request: fi.metropolia.facilitymanagement.data.remote.AssignTaskRequest): Checklist
+
+    @POST("tasks/{id}/done")
+    suspend fun tickTask(@Path("id") taskId: String, @Body request: TickTaskRequest): Checklist
+
+    @DELETE("tasks/{id}/done")
+    suspend fun untickTask(@Path("id") taskId: String, @Query("date") date: String): Checklist
+
+    @POST(Endpoints.TASK_PHOTOS)
+    suspend fun uploadTaskPhoto(@Body jpeg: RequestBody): TaskPhotoResponse
+
+    @GET("task-photos/{id}")
+    suspend fun downloadTaskPhoto(@Path("id") id: String): ResponseBody
+
+    @GET("areas/{id}/reports")
+    suspend fun getReports(@Path("id") areaId: String): List<fi.metropolia.facilitymanagement.data.ProblemReport>
+
+    @POST("areas/{id}/reports")
+    suspend fun createReport(@Path("id") areaId: String, @Body request: fi.metropolia.facilitymanagement.data.remote.NewReportRequest): fi.metropolia.facilitymanagement.data.ProblemReport
+
+    @POST("reports/{id}/resolve")
+    suspend fun resolveReport(@Path("id") id: String): fi.metropolia.facilitymanagement.data.ProblemReport
+
     @GET(Endpoints.KEYS)
     suspend fun getKeys(): List<KeyItem>
 
     @POST("keys/{keyId}/checkout")
-    suspend fun checkoutKey(@Path("keyId") keyId: String, @Body request: KeyCheckoutRequest): KeyItem
+    suspend fun checkoutKey(
+        @Path("keyId") keyId: String,
+        @Body request: KeyCheckoutRequest,
+        @Header("Idempotency-Key") clientId: String? = null,
+    ): KeyItem
 
     @POST("keys/{keyId}/return")
     suspend fun returnKey(@Path("keyId") keyId: String): KeyItem
+
+    @GET("keys/{keyId}/history")
+    suspend fun getKeyHistory(@Path("keyId") keyId: String): List<fi.metropolia.facilitymanagement.data.KeyHistoryEntry>
+
+    @GET("keys/by-tag/{uid}")
+    suspend fun getKeyByTag(@Path("uid") uid: String): KeyItem
+
+    @PUT("keys/{keyId}/tag")
+    suspend fun registerKeyTag(@Path("keyId") keyId: String, @Body request: RegisterTagRequest): KeyItem
 
     // Chat
     @GET(Endpoints.CHAT_ME)

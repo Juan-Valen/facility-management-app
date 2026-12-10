@@ -13,6 +13,7 @@ internal actual fun rememberBarcodeScanner(onCode: (String) -> Unit, onProblem: 
     val scanner = remember(context) { GmsBarcodeScanning.getClient(context) }
     val submit by rememberUpdatedState(onCode)
     val problem by rememberUpdatedState(onProblem)
+    val messages by rememberUpdatedState(rememberScannerMessages())
     return remember(scanner) {
         var scanning = false
         {
@@ -22,7 +23,7 @@ internal actual fun rememberBarcodeScanner(onCode: (String) -> Unit, onProblem: 
                     scanning = false
                     if (!task.isCanceled) {
                         val code = if (task.isSuccessful) task.result.rawValue else null
-                        if (code.isNullOrBlank()) problem(CAMERA_UNAVAILABLE) else submit(code)
+                        if (code.isNullOrBlank()) problem(messages.cameraUnavailable) else submit(code)
                     }
                 }
             }

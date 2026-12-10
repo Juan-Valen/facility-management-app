@@ -22,7 +22,7 @@ class ShiftsViewModelTest {
     fun setUp() {
         TestMain.set()
         todayEpoch = thursday
-        vm = ShiftsViewModel(MockRepository(), MessageBus()) { todayEpoch }
+        vm = ShiftsViewModel(MockRepository(), MessageBus(), todayEpochDay = { todayEpoch })
     }
 
     @AfterTest

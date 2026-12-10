@@ -128,6 +128,44 @@ class WeCleanApiTest {
     }
 
     @Test
+    fun newEndpointsMatchTheServerAndOmittedFieldsDecode() = runTest {
+        val shift = """{"id":"7","date":"2026-03-02","title":"T","employee":"E","employeeId":"3","type":"Normal","time":"08:00 – 12:00","location":"","notes":"","startTime":"08:00","endTime":"12:00","clockedInAt":null,"clockedOutAt":null}"""
+        val report = """{"id":"1","areaId":"2","description":"Leak","photoId":null,"reportedBy":"A","createdAt":"x","resolved":false,"resolvedBy":null}"""
+        val seen = mutableListOf<String>()
+        val client = api { req ->
+            seen += "${req.method.value} ${req.url.encodedPath} ${(req.body as? TextContent)?.text.orEmpty()}"
+            when {
+                req.url.encodedPath.contains("shifts") -> ok(shift)
+                req.url.encodedPath.startsWith("/api/tasks") -> ok("""{"areaId":"2","date":"2026-03-02"}""")
+                req.url.encodedPath == "/api/dashboard" -> ok("""{"tasks":{"areas":null,"people":[]}}""")
+                req.method == HttpMethod.Get -> ok("[$report]")
+                else -> ok(report)
+            }
+        }
+        val req = fi.metropolia.facilitymanagement.data.remote.NewShiftRequest("2026-03-02", "T", "3", "Normal", "08:00", "12:00")
+        val s = client.updateShift("7", req)
+        assertEquals(null, s.areaId) // the server omits areaId when there is none
+        assertEquals(null, s.clockedInAt)
+        client.clockShift("7", out = false)
+        client.clockShift("7", out = true)
+        client.editAreaTask("9", null, "up")
+        assertEquals(null, client.getReports("2").single().photoId)
+        client.createReport("2", "Leak", null)
+        client.resolveReport("1")
+        assertTrue(client.getDashboard().tasks.areas.isEmpty())
+        assertEquals(listOf(
+            """PUT /api/shifts/7 {"date":"2026-03-02","title":"T","employeeId":"3","type":"Normal","startTime":"08:00","endTime":"12:00"}""",
+            "POST /api/shifts/7/clock-in ",
+            "POST /api/shifts/7/clock-out ",
+            """PATCH /api/tasks/9 {"move":"up"}""",
+            "GET /api/areas/2/reports ",
+            """POST /api/areas/2/reports {"description":"Leak"}""",
+            "POST /api/reports/1/resolve ",
+            "GET /api/dashboard ",
+        ), seen)
+    }
+
+    @Test
     fun verifyKeyRingPostsBody() = runTest {
         val res = api { req ->
             assertEquals(HttpMethod.Post, req.method)
@@ -182,5 +220,50 @@ class WeCleanApiTest {
             ),
             calls
         )
+    }
+
+    @Test
+    fun localDevServerGetsDevUserHeaderButNoToken() = runTest {
+        ApiConfig.baseUrl = "http://localhost:8080/api/"
+        ApiConfig.allowLocalHttp = true
+        try {
+            Session.authenticate(UserDto("id", "sam@weclean.fi", "")) { "secret-token" }
+            api { req ->
+                assertEquals("sam@weclean.fi", req.headers[ApiConfig.DEV_USER_HEADER])
+                assertEquals(null, req.headers[HttpHeaders.Authorization])
+                ok("[]")
+            }.getKeys()
+        } finally {
+            ApiConfig.allowLocalHttp = false
+        }
+    }
+
+    @Test
+    fun remoteServerNeverGetsDevUserHeader() = runTest {
+        Session.authenticate(UserDto("id", "sam@weclean.fi", "")) { "tok" }
+        api { req ->
+            assertEquals(null, req.headers[ApiConfig.DEV_USER_HEADER])
+            ok("[]")
+        }.getKeys()
+    }
+
+    @Test
+    fun keyByTagNotFoundIsNull() = runTest {
+        val repo = RemoteRepository(api { req ->
+            assertEquals("/api/keys/by-tag/04FFFFFFFFFFFF", req.url.encodedPath)
+            respond("""{"message":"unknown tag"}""", HttpStatusCode.NotFound, jsonHeaders)
+        })
+        assertEquals(null, repo.findKeyByTag("04FFFFFFFFFFFF").getOrThrow())
+    }
+
+    @Test
+    fun registerKeyTagSendsUid() = runTest {
+        val key = api { req ->
+            assertEquals(HttpMethod.Put, req.method)
+            assertEquals("/api/keys/7/tag", req.url.encodedPath)
+            assertEquals("""{"uid":"04A23B1C5D6E80"}""", req.bodyText())
+            ok("""{"id":"7","name":"K","tag":"04A23B1C5D6E80","area":"A"}""")
+        }.registerKeyTag("7", fi.metropolia.facilitymanagement.data.remote.RegisterTagRequest("04A23B1C5D6E80"))
+        assertEquals("04A23B1C5D6E80", key.tag)
     }
 }

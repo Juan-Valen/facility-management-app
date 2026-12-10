@@ -52,6 +52,23 @@ object MockData {
         Product("PRD-6300", "6430099990007", "PureHands Alcohol Sanitizer", "70% Ethanol Hand Rub Gel | 500ml Pump", 40, "Dermatologically tested."),
     )
 
+    /** Standard checklist every demo area gets. */
+    val checklist = listOf(
+        "Empty bins and replace liners", "Wipe and disinfect touch surfaces", "Vacuum or mop floors",
+        "Restock paper, soap and sanitizer", "Store chemicals safely and lock the cupboard",
+    )
+
+    /** Tests can pin "today" for the demo checklist (null = the mock clock). */
+    var today: String? = null
+
+    /** Staff for shift planning in demo mode. */
+    val people = listOf(
+        UserSummary("u1", "Aino Virtanen", role = "Worker"),
+        UserSummary("u2", "David Kim", role = "Worker"),
+        UserSummary("u3", "Juho Lehtonen", role = "Supervisor"),
+        UserSummary("u4", "Marcus Vance", role = "Worker"),
+    )
+
     val areaStats = AreaStats(activeZones = 14, chemicals = 32, keysOut = 28)
 
     // Includes a missing key ring (1 / 2 Present) and an area without key rings.
@@ -103,8 +120,8 @@ object MockData {
     )
 
     val keys = listOf(
-        KeyItem("key1", "Key Ring #04", "#NF-8821", "Surgery Wing 3B", "Marcus Vance"),
-        KeyItem("key2", "Key Ring #11", "#NF-1204", "Patient Ward 2A", null),
+        KeyItem("key1", "Key Ring #04", "#NF-8821", "Surgery Wing 3B", "Marcus Vance", checkedOutAt = "2026-01-01T06:00:00Z", overdue = true),
+        KeyItem("key2", "Key Ring #11", "04A23B1C5D6E80", "Patient Ward 2A", null),
         KeyItem("key3", "Key Ring #12", "#NF-1205", "Patient Ward 2A", "Sarah T."),
         KeyItem("key4", "Key Ring #07", "#NF-3307", "Isolation Unit 1C", "David Kim"),
         KeyItem("key5", "Emergency Egress Master #01", "#NF-0001", "Vault A3", null),

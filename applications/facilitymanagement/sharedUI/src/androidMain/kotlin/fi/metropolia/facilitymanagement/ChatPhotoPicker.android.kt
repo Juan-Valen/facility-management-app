@@ -1,5 +1,7 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
+import org.jetbrains.compose.resources.stringResource
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.graphics.Bitmap
@@ -37,6 +39,9 @@ internal actual fun rememberPhotoPicker(onPhoto: (ByteArray) -> Unit, onError: (
     val scope = rememberCoroutineScope()
     val deliver by rememberUpdatedState(onPhoto)
     val fail by rememberUpdatedState(onError)
+    val openFailed = stringResource(Res.string.couldn_t_open_that_photo)
+    val noCamera = stringResource(Res.string.no_camera_app_found)
+    val noPicker = stringResource(Res.string.no_photo_picker_found)
     // Survives the activity being recreated while the camera app is open.
     var cameraUri by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -46,7 +51,7 @@ internal actual fun rememberPhotoPicker(onPhoto: (ByteArray) -> Unit, onError: (
                 runCatching { compressPhoto(context, uri) }.getOrNull()
                     .also { if (deleteAfter) runCatching { context.contentResolver.delete(uri, null, null) } }
             }
-            if (jpeg != null) deliver(jpeg) else fail("Couldn't open that photo")
+            if (jpeg != null) deliver(jpeg) else fail(openFailed)
         }
     }
 
@@ -59,7 +64,7 @@ internal actual fun rememberPhotoPicker(onPhoto: (ByteArray) -> Unit, onError: (
         if (saved) process(uri, deleteAfter = true) else runCatching { context.contentResolver.delete(uri, null, null) }
     }
 
-    return remember(gallery, camera, context) {
+    return remember(gallery, camera, context, noCamera, noPicker) {
         { source: PhotoSource ->
             try {
                 when (source) {
@@ -71,7 +76,7 @@ internal actual fun rememberPhotoPicker(onPhoto: (ByteArray) -> Unit, onError: (
                     }
                 }
             } catch (e: ActivityNotFoundException) {
-                fail(if (source == PhotoSource.Camera) "No camera app found" else "No photo picker found")
+                fail(if (source == PhotoSource.Camera) noCamera else noPicker)
             }
         }
     }

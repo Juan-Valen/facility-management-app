@@ -1,5 +1,6 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -7,6 +8,7 @@ import fi.metropolia.facilitymanagement.data.Barcodes
 import fi.metropolia.facilitymanagement.data.Cart
 import fi.metropolia.facilitymanagement.data.CartItem
 import fi.metropolia.facilitymanagement.data.OrderSummary
+import fi.metropolia.facilitymanagement.data.Permissions
 import fi.metropolia.facilitymanagement.data.Product
 import fi.metropolia.facilitymanagement.data.StockStatus
 import fi.metropolia.facilitymanagement.data.remote.NewProductRequest
@@ -38,7 +40,17 @@ data class SuppliesUiState(
     /** A scanned barcode that matched no product; shows the "not found" sheet. */
     val notFoundBarcode: String? = null,
     val savingProduct: Boolean = false,
+    /** From the role: managers approve orders and add products; cleaners' orders wait for approval. */
+    val permissions: Permissions = Permissions.Cleaner,
+    /** Managers: cleaners' orders waiting for approval. */
+    val pendingOrders: List<OrderSummary> = emptyList(),
+    /** Order ids with an approve/reject call running. */
+    val deciding: Set<String> = emptySet(),
+    /** Managers: products below their minimum (part 9), shown as a "Suggested order" card. */
+    val lowStockCount: Int = 0,
 ) {
+    val canApprove: Boolean get() = permissions.approveOrders
+    val canAddProducts: Boolean get() = permissions.addProducts
     // Derived, never stored: always reflects the latest stock after refresh/checkout.
     val scannedProduct: Product? get() = scannedBarcode?.let { b -> products.firstOrNull { it.barcode == b } }
     val detailsProduct: Product?
@@ -54,9 +66,10 @@ class SuppliesViewModel(
     private val repository: WeCleanRepository = AppGraph.repository,
     private val messages: MessageBus = AppGraph.messages,
     private val searchDebounceMs: Long = 300,
+    permissions: StateFlow<Permissions> = AppGraph.user.permissions,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(SuppliesUiState())
+    private val _uiState = MutableStateFlow(SuppliesUiState(permissions = permissions.value))
     val uiState: StateFlow<SuppliesUiState> = _uiState.asStateFlow()
 
     private var searchJob: Job? = null
@@ -68,6 +81,13 @@ class SuppliesViewModel(
         search(debounce = false)
         loadCart()
         loadOrders()
+        viewModelScope.launch {
+            permissions.collect { p ->
+                _uiState.update { it.copy(permissions = p, pendingOrders = if (p.approveOrders) it.pendingOrders else emptyList()) }
+                if (p.approveOrders) loadPendingOrders()
+                if (p.addProducts) loadLowStock()
+            }
+        }
     }
 
     // Search
@@ -85,6 +105,47 @@ class SuppliesViewModel(
         search(debounce = false)
         loadCart()
         loadOrders()
+        if (_uiState.value.canApprove) loadPendingOrders()
+        loadLowStock()
+    }
+
+    /** Managers: how many products need reordering. */
+    fun loadLowStock() {
+        if (!_uiState.value.canAddProducts) return
+        viewModelScope.launch {
+            repository.getLowStock().onSuccess { list -> _uiState.update { it.copy(lowStockCount = list.size) } }
+        }
+    }
+
+    // Order approval (managers)
+    private fun loadPendingOrders() {
+        viewModelScope.launch {
+            repository.getPendingOrders().onSuccess { list -> _uiState.update { it.copy(pendingOrders = list) } }
+        }
+    }
+
+    fun approveOrder(id: String) = decide(id, approve = true)
+    fun rejectOrder(id: String) = decide(id, approve = false)
+
+    private fun decide(id: String, approve: Boolean) {
+        val s = _uiState.value
+        if (!s.canApprove || id in s.deciding) return
+        _uiState.update { it.copy(deciding = it.deciding + id) }
+        viewModelScope.launch {
+            (if (approve) repository.approveOrder(id) else repository.rejectOrder(id))
+                .onSuccess { order ->
+                    _uiState.update { st ->
+                        st.copy(
+                            pendingOrders = st.pendingOrders.filterNot { it.id == id },
+                            orders = st.orders.map { if (it.id == id) order else it },
+                        )
+                    }
+                    messages.show(if (approve) text(Res.string.order_x_approved, order.id) else text(Res.string.order_x_rejected_stock_returned, order.id))
+                    if (!approve) search(debounce = false)
+                }
+                .onFailure { messages.show(text(Res.string.couldn_t_update_the_order_x, reason(it))) }
+            _uiState.update { it.copy(deciding = it.deciding - id) }
+        }
     }
 
     /** Cancels the previous request so only the latest query wins. */
@@ -97,7 +158,7 @@ class SuppliesViewModel(
             try {
                 repository.searchProducts(s.query, s.stockFilter)
                     .onSuccess { list -> _uiState.update { it.copy(products = list) } }
-                    .onFailure { messages.show("Couldn't load supplies") }
+                    .onFailure { messages.show(text(Res.string.couldn_t_load_supplies)) }
             } finally {
                 // Also runs when a newer search cancels this one, so the loading bar never sticks.
                 _uiState.update { it.copy(isLoading = false) }
@@ -122,7 +183,7 @@ class SuppliesViewModel(
                         showScannedProduct(p)
                     }
                 }
-                .onFailure { messages.show("Couldn't look up the barcode. Check your connection and try again.") }
+                .onFailure { messages.show(text(Res.string.couldn_t_look_up_the_barcode)) }
         }
     }
 
@@ -142,17 +203,17 @@ class SuppliesViewModel(
     /** Adds the not-found barcode as a new product, then shows it like a successful scan. */
     fun createScannedProduct(name: String, description: String, stock: Int) {
         val barcode = _uiState.value.notFoundBarcode ?: return
-        if (name.isBlank() || stock < 0 || _uiState.value.savingProduct) return
+        if (!_uiState.value.canAddProducts || name.isBlank() || stock < 0 || _uiState.value.savingProduct) return
         _uiState.update { it.copy(savingProduct = true) }
         viewModelScope.launch {
             try {
                 repository.createProduct(NewProductRequest(barcode, name.trim(), description.trim(), stock))
                     .onSuccess { p ->
                         _uiState.update { it.copy(notFoundBarcode = null) }
-                        messages.show("${p.name} added")
+                        messages.show(text(Res.string.x_added, p.name))
                         showScannedProduct(p)
                     }
-                    .onFailure { messages.show("Couldn't add the product") }
+                    .onFailure { messages.show(text(Res.string.couldn_t_add_the_product)) }
             } finally {
                 _uiState.update { it.copy(savingProduct = false) }
             }
@@ -177,7 +238,7 @@ class SuppliesViewModel(
     fun addToCart(product: Product) {
         val current = _uiState.value.inCart(product.id)
         if (current >= product.stock) {
-            messages.show(if (product.stock == 0) "${product.name} is out of stock" else "Only ${product.stock} in stock")
+            messages.show(if (product.stock == 0) text(Res.string.x_is_out_of_stock, product.name) else text(Res.string.only_x_in_stock, product.stock))
             return
         }
         mutateCart(optimistic = withQuantity(product, current + 1)) { repository.addToCart(product.id, 1) }
@@ -185,7 +246,7 @@ class SuppliesViewModel(
 
     fun setQuantity(product: Product, quantity: Int) {
         val q = quantity.coerceIn(0, product.stock)
-        if (quantity > product.stock) messages.show("Only ${product.stock} in stock")
+        if (quantity > product.stock) messages.show(text(Res.string.only_x_in_stock, product.stock))
         if (q == _uiState.value.inCart(product.id)) return
         mutateCart(optimistic = withQuantity(product, q)) { repository.setCartQuantity(product.id, q) }
     }
@@ -208,11 +269,17 @@ class SuppliesViewModel(
                     repository.checkout()
                         .onSuccess { order ->
                             _uiState.update { it.copy(cart = Cart(), orders = listOf(order) + it.orders) }
-                            messages.show("Order ${order.id} placed (${order.totalQuantity} items)")
+                            messages.show(
+                                if (order.isQueued) text(Res.string.order_queued_offline_x, order.totalQuantity)
+                                else if (order.isPending) text(Res.string.order_sent_for_approval_x_x, order.id, order.totalQuantity)
+                                else text(Res.string.order_placed_x_x, order.id, order.totalQuantity)
+                            )
+                            if (_uiState.value.canApprove) loadPendingOrders()
                             search(debounce = false) // stock changed
+                            loadLowStock()
                         }
                         .onFailure {
-                            messages.show("Checkout failed: ${it.message ?: "try again"}")
+                            messages.show(text(Res.string.checkout_failed_x, reason(it)))
                             loadCart()
                         }
                 } finally {
@@ -256,7 +323,7 @@ class SuppliesViewModel(
                     .onSuccess { cart -> _uiState.update { it.copy(cart = cart) } }
                     .onFailure {
                         _uiState.update { it.copy(cart = previous) }
-                        messages.show("Cart update failed: ${it.message ?: "try again"}")
+                        messages.show(text(Res.string.cart_update_failed_x, reason(it)))
                     }
             }
         }

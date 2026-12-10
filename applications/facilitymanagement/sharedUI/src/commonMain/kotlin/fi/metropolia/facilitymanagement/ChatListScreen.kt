@@ -1,5 +1,8 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -148,18 +151,18 @@ private fun ChatListScreen(
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
             item(key = "search", contentType = "search") {
                 Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)) {
-                    SearchBar<Nothing>(query = query, onQueryChange = onQueryChange, placeholder = "Search chats or people")
+                    SearchBar<Nothing>(query = query, onQueryChange = onQueryChange, placeholder = stringResource(Res.string.search_chats_or_people))
                 }
             }
             item(key = "filters", contentType = "filters") { FilterChips(filter, onFilterChange) }
 
-            if (searching && conversations.isNotEmpty()) item(key = "h-chats", contentType = "header") { ChatSectionHeader("Chats") }
+            if (searching && conversations.isNotEmpty()) item(key = "h-chats", contentType = "header") { ChatSectionHeader(stringResource(Res.string.chats)) }
             items(conversations, key = { it.id }, contentType = { "conversation" }) { conv ->
                 ConversationRow(conv, myId, now, onClick = { onOpen(conv.id) })
             }
 
             if (searchContacts.isNotEmpty()) {
-                item(key = "h-contacts", contentType = "header") { ChatSectionHeader("Contacts") }
+                item(key = "h-contacts", contentType = "header") { ChatSectionHeader(stringResource(Res.string.contacts)) }
                 items(searchContacts, key = { "contact-${it.id}" }, contentType = { "contact" }) { user ->
                     ContactRow(user, onClick = { onStartChat(user) })
                 }
@@ -169,10 +172,10 @@ private fun ChatListScreen(
                 item(key = "empty", contentType = "empty") {
                     EmptyState(
                         when {
-                            isLoading -> "Loading…"
-                            searching -> "No chats or people match \"$query\""
-                            filter != ChatFilter.All && hasAnyChats -> "No ${filter.label.lowercase()} chats"
-                            else -> "No chats yet. Tap + to start one."
+                            isLoading -> stringResource(Res.string.loading)
+                            searching -> stringResource(Res.string.no_chats_or_people_match_x, query)
+                            filter != ChatFilter.All && hasAnyChats -> stringResource(Res.string.no_x_chats, stringResource(filter.label).lowercase())
+                            else -> stringResource(Res.string.no_chats_yet_tap_to_start)
                         }
                     )
                 }
@@ -180,11 +183,11 @@ private fun ChatListScreen(
         }
         FloatingActionButton(
             onClick = onNewChat,
-            containerColor = WeColors.Navy,
+            containerColor = WeColors.Accent,
             contentColor = Color.White,
             modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
         ) {
-            Icon(Icons.Filled.Add, contentDescription = "New chat")
+            Icon(Icons.Filled.Add, contentDescription = stringResource(Res.string.new_chat))
         }
     }
 }
@@ -199,7 +202,7 @@ private fun FilterChips(selected: ChatFilter, onSelect: (ChatFilter) -> Unit) {
             FilterChip(
                 selected = f == selected,
                 onClick = { onSelect(f) },
-                label = { Text(f.label, fontSize = 13.sp) },
+                label = { Text(stringResource(f.label), fontSize = 13.sp) },
                 shape = RoundedCornerShape(50),
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = WeColors.SoftBlue,
@@ -212,10 +215,11 @@ private fun FilterChips(selected: ChatFilter, onSelect: (ChatFilter) -> Unit) {
 
 @Composable
 private fun ConversationRow(conv: Conversation, myId: String, now: Long, onClick: () -> Unit) {
+    val chatLabels = rememberChatLabels()
     val last = conv.lastMessage
     Column(
-        Modifier.fillMaxWidth().background(Color.White)
-            .clickable(onClickLabel = "Open chat with ${conv.participant.name}", role = Role.Button, onClick = onClick)
+        Modifier.fillMaxWidth().background(WeColors.Surface)
+            .clickable(onClickLabel = stringResource(Res.string.open_chat_with_x, conv.participant.name), role = Role.Button, onClick = onClick)
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Avatar(conv.participant, 50)
@@ -231,7 +235,7 @@ private fun ConversationRow(conv: Conversation, myId: String, now: Long, onClick
                     Spacer(Modifier.weight(1f))
                     if (last != null) {
                         Text(
-                            ChatTime.listLabel(last.sentAt, now), fontSize = 12.sp,
+                            ChatTime.listLabel(last.sentAt, now, chatLabels), fontSize = 12.sp,
                             color = if (conv.unreadCount > 0) WeColors.ChatUnread else WeColors.ChatMeta,
                         )
                     }
@@ -244,9 +248,9 @@ private fun ConversationRow(conv: Conversation, myId: String, now: Long, onClick
                     }
                     Text(
                         when {
-                            last == null -> "Tap to start chatting"
-                            last.deleted -> "🚫 $DELETED_TEXT"
-                            else -> last.previewText()
+                            last == null -> stringResource(Res.string.tap_to_start_chatting)
+                            last.deleted -> "🚫 " + chatLabels.deleted
+                            else -> last.previewText(chatLabels)
                         },
                         color = WeColors.ChatMeta, fontSize = 14.sp,
                         fontStyle = if (last?.deleted == true) FontStyle.Italic else FontStyle.Normal,
@@ -265,10 +269,11 @@ private fun ConversationRow(conv: Conversation, myId: String, now: Long, onClick
 
 @Composable
 private fun UnreadBadge(count: Int) {
+    val description = pluralStringResource(Res.plurals.unread_messages, count, count)
     Box(
         Modifier.heightIn(min = 20.dp).widthIn(min = 20.dp).clip(CircleShape)
             .background(WeColors.ChatUnread).padding(horizontal = 6.dp)
-            .semantics { contentDescription = "$count unread ${if (count == 1) "message" else "messages"}" },
+            .semantics { contentDescription = description },
         contentAlignment = Alignment.Center
     ) {
         Text(if (count > 99) "99+" else "$count", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)

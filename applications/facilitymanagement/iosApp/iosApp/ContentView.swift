@@ -28,6 +28,8 @@ struct ContentView: View {
             Button("OK") { session.message = nil }
         } message: { Text(session.message ?? "") }
         .onOpenURL { url in
+            // weclean://nfc?tag=<UID> from the Shortcuts NFC automation (free Apple team fallback).
+            if MainViewControllerKt.handleDeepLink(url: url.absoluteString) { return }
             _ = MSALPublicClientApplication.handleMSALResponse(url, sourceApplication: nil)
         }
     }
@@ -313,11 +315,8 @@ private final class ChatPhotoPicker: NSObject, @preconcurrency IosPhotoPicker, P
             return
         }
         self.reply = reply
-        if camera {
-            guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
-                finish(nil)
-                return
-            }
+        // No camera (Simulator, some iPads): fall back to the gallery so photo proof still works.
+        if camera && UIImagePickerController.isSourceTypeAvailable(.camera) {
             let picker = UIImagePickerController()
             picker.sourceType = .camera
             picker.delegate = self

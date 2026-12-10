@@ -18,3 +18,10 @@ captures
 **/xcshareddata/WorkspaceSettings.xcsettings
 node_modules/
 .ui_snapshot.tgz
+google-services.json
+GoogleService-Info.plist
+firebase-service-account*.json
+*-service-account.json
+
+# docker compose secrets (part 13)
+.env

@@ -15,8 +15,11 @@ object ApiConfig {
      */
     var useMockData: Boolean = false
 
-    /** Chat has no server tables yet, so it stays on demo data until the backend has chat. */
-    var useMockChat: Boolean = true
+    /**
+     * true = DemoChatRepository (canned replies, no server). The Go server has the chat tables and
+     * endpoints now, so the app uses the real chat; the demo repository stays for tests and demos.
+     */
+    var useMockChat: Boolean = false
 
     /**
      * Debug builds only (set by the app at start): allow plain HTTP to a dev server on this computer
@@ -26,8 +29,30 @@ object ApiConfig {
 
     private val localDevHosts = setOf("localhost", "127.0.0.1", "10.0.2.2", "::1", "[::1]")
 
-    fun isLocalDevServer(scheme: String, host: String): Boolean =
-        allowLocalHttp && scheme.equals("http", ignoreCase = true) && host.lowercase() in localDevHosts
+    /**
+     * Debug builds: plain HTTP is allowed to this computer (emulator/simulator) and to a dev server on the
+     * same Wi-Fi (private IPv4 such as 192.168.x.x, or a `name.local` host), so the app can be shown on a
+     * real phone. Never in release builds, and tokens are never sent over HTTP.
+     */
+    fun isLocalDevServer(scheme: String, host: String): Boolean {
+        if (!allowLocalHttp || !scheme.equals("http", ignoreCase = true)) return false
+        val h = host.lowercase()
+        return h in localDevHosts || h.endsWith(".local") || isPrivateIpv4(h)
+    }
+
+    internal fun isPrivateIpv4(host: String): Boolean {
+        val parts = host.split('.').map { it.toIntOrNull() ?: return false }
+        if (parts.size != 4 || parts.any { it !in 0..255 }) return false
+        return parts[0] == 10 || (parts[0] == 192 && parts[1] == 168) || (parts[0] == 172 && parts[1] in 16..31)
+    }
+
+    /**
+     * Local dev server only: who the dev server should treat as signed in (it has no token over HTTP).
+     * The signed-in email; nothing secret. Never sent to a non-local server.
+     */
+    fun devUserHeader(): String? = Session.user?.name?.trim()?.takeIf { it.contains('@') && it.length <= 320 }
+
+    const val DEV_USER_HEADER = "X-Dev-User"
 
     // Delegated scope exposed by the WeClean backend in Entra. Required in remote mode.
     var apiScope: String = ""
@@ -41,12 +66,23 @@ object Endpoints {
     const val LOGIN = "auth/login"                                        // POST
     const val HEALTH = "health"                                           // GET, no auth
 
+    // Signed-in user & roles
+    const val ME = "me"                                                   // GET
+    const val USERS = "users"                                             // GET (managers)
+    fun userRole(id: String) = "users/${id.path()}/role"                  // PUT (managers)
+    const val ROLE_CHANGES = "users/role-changes"                         // GET (managers)
+
     // Shifts
     const val SHIFTS = "shifts"                                           // GET ?from=&to=
     fun shift(id: String) = "shifts/${id.path()}"                         // GET
+    fun shiftClock(id: String, out: Boolean) = "shifts/${id.path()}/" + if (out) "clock-out" else "clock-in" // POST (own shift)
 
     // Products
     const val PRODUCTS = "products"                                       // GET ?query=&status=
+    const val PRODUCTS_LOW_STOCK = "products/low-stock"                   // GET (part 9)
+    const val RESTOCKS = "restocks"                                       // POST (managers)
+    const val DASHBOARD = "dashboard"                                     // GET (managers, part 11)
+    fun minStock(productId: String) = "products/$productId/min-stock"     // PUT (managers)
     fun product(id: String) = "products/${id.path()}"                     // GET
     fun productByBarcode(code: String) = "products/barcode/${code.path()}" // GET
 
@@ -58,6 +94,9 @@ object Endpoints {
 
     // Orders
     const val ORDERS = "orders"                                           // GET
+    const val ORDERS_PENDING = "orders/pending"                           // GET (managers)
+    fun orderApprove(id: String) = "orders/${id.path()}/approve"          // POST (managers)
+    fun orderReject(id: String) = "orders/${id.path()}/reject"            // POST (managers)
 
     // Areas
     const val AREAS = "areas"                                             // GET
@@ -65,10 +104,28 @@ object Endpoints {
     fun areaAudits(areaId: String) = "areas/${areaId.path()}/audits"      // POST
     fun keyRingVerify(keyRingId: String) = "keyrings/${keyRingId.path()}/verify" // POST
 
+    // Notifications
+    const val DEVICES = "devices"                                         // POST, DELETE {token, platform}
+    const val NOTIFICATIONS = "notifications"                             // GET ?after=
+    const val NOTIFICATIONS_READ = "notifications/read"                   // POST {upTo}
+
+    // Task checklists
+    fun areaTasks(areaId: String) = "areas/${areaId.path()}/tasks"       // GET ?date=, POST {title} (managers)
+    fun task(taskId: String) = "tasks/${taskId.path()}"                   // DELETE, PATCH (managers)
+    fun taskAssignee(taskId: String) = "tasks/${taskId.path()}/assignee"  // PUT (managers)
+    fun taskDone(taskId: String) = "tasks/${taskId.path()}/done"          // POST {date,note,photoId}, DELETE ?date=
+    fun areaReports(areaId: String) = "areas/${areaId.path()}/reports"    // GET, POST
+    fun resolveReport(id: String) = "reports/${id.path()}/resolve"        // POST (managers)
+    const val TASK_PHOTOS = "task-photos"                                 // POST image/jpeg
+    fun taskPhoto(id: String) = "task-photos/${id.path()}"                // GET → image/jpeg
+
     // Keys
     const val KEYS = "keys"                                               // GET
     fun keyCheckout(keyId: String) = "keys/${keyId.path()}/checkout"      // POST
     fun keyReturn(keyId: String) = "keys/${keyId.path()}/return"          // POST
+    fun keyHistory(keyId: String) = "keys/${keyId.path()}/history"        // GET (part 10)
+    fun keyByTag(uid: String) = "keys/by-tag/${uid.path()}"               // GET (NFC scan)
+    fun keyTag(keyId: String) = "keys/${keyId.path()}/tag"                // PUT {uid} (register a tag)
 
     // Chat
     const val CHAT_ME = "chat/me"                                         // GET

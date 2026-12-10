@@ -70,3 +70,10 @@ kotlin {
 dependencies {
     androidRuntimeClasspath(libs.compose.uiTooling)
 }
+
+// UI strings: composeResources/values (English) and values-fi (Finnish), picked by the system language (part 12).
+compose.resources {
+    publicResClass = false
+    packageOfResClass = "fi.metropolia.facilitymanagement.resources"
+    generateResClass = always
+}

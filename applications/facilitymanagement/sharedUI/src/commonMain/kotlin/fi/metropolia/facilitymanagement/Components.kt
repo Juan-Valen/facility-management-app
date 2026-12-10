@@ -1,5 +1,7 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +32,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -65,8 +69,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-internal fun WeCleanHeader(showCart: Boolean, cartCount: Int, onRefresh: () -> Unit, onCart: () -> Unit, onSignOut: (() -> Unit)? = null) {
-    Surface(color = Color.White, shadowElevation = 1.dp) {
+internal fun WeCleanHeader(showCart: Boolean, cartCount: Int, onRefresh: () -> Unit, onCart: () -> Unit, onSettings: () -> Unit, onDashboard: (() -> Unit)? = null) {
+    Surface(color = WeColors.Surface, shadowElevation = 1.dp) {
         Row(
             // Edge-to-edge: keep the header below the status bar (clock, battery).
             Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).height(62.dp).padding(start = 16.dp, end = 12.dp),
@@ -76,28 +80,29 @@ internal fun WeCleanHeader(showCart: Boolean, cartCount: Int, onRefresh: () -> U
                 Modifier.size(36.dp).clip(RoundedCornerShape(6.dp)).background(WeColors.LogoBg),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Filled.Business, contentDescription = "WeClean logo", tint = WeColors.Teal, modifier = Modifier.size(22.dp))
+                Icon(Icons.Filled.Business, contentDescription = stringResource(Res.string.weclean_logo), tint = WeColors.Teal, modifier = Modifier.size(22.dp))
             }
             Spacer(Modifier.width(10.dp))
-            Text("WeClean", color = WeColors.Navy, fontWeight = FontWeight.Bold, fontSize = 21.sp)
+            Text(stringResource(Res.string.weclean), color = WeColors.Navy, fontWeight = FontWeight.Bold, fontSize = 21.sp)
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onRefresh) {
-                Icon(Icons.Filled.Sync, contentDescription = "Refresh", tint = WeColors.Ink)
+                Icon(Icons.Filled.Sync, contentDescription = stringResource(Res.string.refresh), tint = WeColors.Ink)
             }
             if (showCart) {
                 IconButton(onClick = onCart) {
                     BadgedBox(badge = { if (cartCount > 0) Badge { Text("$cartCount") } }) {
-                        Icon(Icons.Outlined.ShoppingCart, contentDescription = "Cart", tint = WeColors.Muted)
+                        Icon(Icons.Outlined.ShoppingCart, contentDescription = stringResource(Res.string.cart), tint = WeColors.Muted)
                     }
                 }
             }
-            Spacer(Modifier.width(4.dp))
-            if (onSignOut != null) androidx.compose.material3.TextButton(onClick = onSignOut) { Text("Sign out") }
-            else Text(
-                "WC", color = WeColors.Navy, fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                modifier = Modifier.clip(CircleShape).background(WeColors.AvatarBg)
-                    .padding(horizontal = 11.dp, vertical = 9.dp)
-            )
+            if (onDashboard != null) {
+                IconButton(onClick = onDashboard) {
+                    Icon(Icons.Outlined.Insights, contentDescription = stringResource(Res.string.dashboard), tint = WeColors.Ink)
+                }
+            }
+            IconButton(onClick = onSettings) {
+                Icon(Icons.Outlined.Settings, contentDescription = stringResource(Res.string.settings), tint = WeColors.Ink)
+            }
         }
     }
 }
@@ -112,14 +117,14 @@ internal fun <T> SearchBar(
     filterOptions: List<FilterOption<T>> = emptyList(),
     selectedFilter: T? = null,
     onFilterSelected: (T?) -> Unit = {},
-    placeholder: String = "Search",
+    placeholder: String = stringResource(Res.string.search),
     /** Extra button before the filter, e.g. the barcode scanner on Supplies. */
     trailing: (@Composable () -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     Surface(
-        color = Color.White,
+        color = WeColors.Surface,
         shape = RoundedCornerShape(14.dp),
         shadowElevation = 1.dp,
         modifier = Modifier.fillMaxWidth()
@@ -143,7 +148,7 @@ internal fun <T> SearchBar(
             }
             if (query.isNotEmpty()) {
                 IconButton(onClick = { onQueryChange("") }) {
-                    Icon(Icons.Filled.Close, contentDescription = "Clear", tint = WeColors.Muted)
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(Res.string.clear), tint = WeColors.Muted)
                 }
             }
             trailing?.invoke()
@@ -152,7 +157,7 @@ internal fun <T> SearchBar(
             if (filterOptions.isNotEmpty()) Box {
                 IconButton(onClick = { menuOpen = true }) {
                     Icon(
-                        Icons.Filled.Tune, contentDescription = "Filter",
+                        Icons.Filled.Tune, contentDescription = stringResource(Res.string.filter),
                         tint = if (selectedFilter != null) WeColors.Teal else WeColors.Muted
                     )
                 }
@@ -179,7 +184,7 @@ internal fun StatusChip(text: String, bg: Color, fg: Color, icon: ImageVector? =
     Row(
         Modifier.clip(RoundedCornerShape(50))
             .background(bg)
-            .then(if (bordered) Modifier.border(1.dp, fg.copy(alpha = 0.35f), RoundedCornerShape(50)) else Modifier)
+            .then(if (bordered && !WeTheme.palette.dark) Modifier.border(1.dp, fg.copy(alpha = 0.35f), RoundedCornerShape(50)) else Modifier)
             .padding(horizontal = 9.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -194,7 +199,7 @@ internal fun StatusChip(text: String, bg: Color, fg: Color, icon: ImageVector? =
 @Composable
 internal fun WeCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
-    val colors = CardDefaults.cardColors(containerColor = Color.White)
+    val colors = CardDefaults.cardColors(containerColor = WeColors.Surface)
     val elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     if (onClick != null) {
         Card(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, colors = colors, elevation = elevation) { content() }
@@ -213,21 +218,21 @@ internal fun QuantityStepper(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier.height(40.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, WeColors.Border, RoundedCornerShape(8.dp)),
+        modifier.height(48.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, WeColors.Border, RoundedCornerShape(8.dp)),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(onClick = onDecrement, modifier = Modifier.size(40.dp)) {
+        IconButton(onClick = onDecrement, modifier = Modifier.size(48.dp)) {
             Icon(
                 if (quantity <= 1) Icons.Outlined.Delete else Icons.Filled.Remove,
-                contentDescription = if (quantity <= 1) "Remove" else "Decrease", tint = WeColors.Navy
+                contentDescription = if (quantity <= 1) stringResource(Res.string.remove) else stringResource(Res.string.decrease), tint = WeColors.Navy
             )
         }
         Text(
             "$quantity", color = WeColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp,
             textAlign = TextAlign.Center, modifier = Modifier.width(32.dp)
         )
-        IconButton(onClick = onIncrement, enabled = quantity < max, modifier = Modifier.size(40.dp)) {
-            Icon(Icons.Filled.Add, contentDescription = "Increase", tint = if (quantity < max) WeColors.Navy else WeColors.Border)
+        IconButton(onClick = onIncrement, enabled = quantity < max, modifier = Modifier.size(48.dp)) {
+            Icon(Icons.Filled.Add, contentDescription = stringResource(Res.string.increase), tint = if (quantity < max) WeColors.Navy else WeColors.Border)
         }
     }
 }
@@ -252,7 +257,7 @@ internal fun ScanCard(
                 Box(Modifier.size(outer).clip(CircleShape).background(WeColors.ScanRing1))
                 Box(Modifier.size(outer * 0.81f).clip(CircleShape).background(WeColors.ScanRing2))
                 Box(Modifier.size(outer * 0.67f).clip(CircleShape).background(WeColors.ScanRing3))
-                Box(Modifier.size(outer * 0.5f).clip(CircleShape).background(WeColors.Teal), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(outer * 0.5f).clip(CircleShape).background(WeColors.ScanDisc), contentAlignment = Alignment.Center) {
                     Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(outer * 0.24f))
                 }
             }
@@ -265,7 +270,7 @@ internal fun ScanCard(
                 onClick = onScan,
                 enabled = enabled,
                 shape = RoundedCornerShape(13.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = WeColors.Navy),
+                colors = ButtonDefaults.buttonColors(containerColor = WeColors.Accent, contentColor = WeColors.OnAccent),
                 contentPadding = PaddingValues(horizontal = 22.dp, vertical = 13.dp)
             ) {
                 Icon(icon, contentDescription = null, modifier = Modifier.size(19.dp))

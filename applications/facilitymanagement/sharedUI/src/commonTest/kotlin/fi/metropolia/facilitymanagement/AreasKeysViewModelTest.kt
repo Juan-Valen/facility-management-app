@@ -1,5 +1,6 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
 import fi.metropolia.facilitymanagement.data.repository.MockRepository
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -38,7 +39,7 @@ class AreasKeysViewModelTest {
         assertTrue("k1" in vm.uiState.value.verifiedKeyRingIds)
         vm.verifyKeyRing("k4") // missing
         assertTrue("k4" !in vm.uiState.value.verifiedKeyRingIds)
-        assertEquals("Key ring could not be verified", bus.last)
+        assertEquals(text(Res.string.key_ring_could_not_be_verified), bus.last)
     }
 
     @Test
@@ -67,7 +68,7 @@ class AreasKeysViewModelTest {
         val after = vm.uiState.value.keys.first { it.id == available.id }
         assertNotNull(after.checkedOutBy)
         vm.checkout(after) // already out → error
-        assertTrue(bus.last!!.contains("Already checked out"))
+        assertTrue(bus.lastKey!!.contains("Already checked out"), bus.lastKey)
         vm.returnKey(after)
         assertEquals(null, vm.uiState.value.keys.first { it.id == available.id }.checkedOutBy)
     }

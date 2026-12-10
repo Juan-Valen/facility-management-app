@@ -1,5 +1,9 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
+import org.jetbrains.compose.resources.stringResource
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.Immutable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -35,6 +39,30 @@ import fi.metropolia.facilitymanagement.data.MessageStatus
 import fi.metropolia.facilitymanagement.data.localOffsetMillis
 
 /** Chat time labels in the device's time zone. Pure: `now` is passed in, never read here. */
+/** Chat words that are built outside composition (row lists, previews). English defaults keep tests simple. */
+@Immutable
+internal data class ChatLabels(
+    val today: String = "Today",
+    val yesterday: String = "Yesterday",
+    val you: String = "You",
+    val photo: String = "Photo",
+    val deleted: String = "This message was deleted",
+    val originalMessage: String = "Original message",
+    val dates: DateLabels = DateLabels(),
+)
+
+@Composable
+internal fun rememberChatLabels(): ChatLabels {
+    val today = stringResource(Res.string.today)
+    val yesterday = stringResource(Res.string.yesterday)
+    val you = stringResource(Res.string.you)
+    val photo = stringResource(Res.string.photo)
+    val deleted = stringResource(Res.string.this_message_was_deleted)
+    val original = stringResource(Res.string.original_message)
+    val dates = rememberDateLabels()
+    return remember(today, yesterday, you, photo, deleted, original, dates) { ChatLabels(today, yesterday, you, photo, deleted, original, dates) }
+}
+
 internal object ChatTime {
     private const val DAY = 86_400_000L
     private fun local(millis: Long) = millis + localOffsetMillis(millis)
@@ -48,20 +76,20 @@ internal object ChatTime {
     }
 
     /** Date chip in a thread: "Today", "Yesterday" or "Mon, Nov 24". */
-    fun dayLabel(millis: Long, now: Long): String = when (day(now) - day(millis)) {
-        0L -> "Today"
-        1L -> "Yesterday"
-        else -> Dates.shortLabel(Dates.isoOf(day(millis)))
+    fun dayLabel(millis: Long, now: Long, labels: ChatLabels = ChatLabels()): String = when (day(now) - day(millis)) {
+        0L -> labels.today
+        1L -> labels.yesterday
+        else -> labels.dates.shortLabel(Dates.isoOf(day(millis)))
     }
 
     /** Chat list: time today, "Yesterday", weekday this week, else 24.11.2026. */
-    fun listLabel(millis: Long, now: Long): String {
+    fun listLabel(millis: Long, now: Long, labels: ChatLabels = ChatLabels()): String {
         val diff = day(now) - day(millis)
         val d = Dates.fromEpochDay(day(millis))
         return when {
             diff == 0L -> clock(millis)
-            diff == 1L -> "Yesterday"
-            diff in 2L..6L -> Dates.shortLabel(d.iso).substringBefore(",")
+            diff == 1L -> labels.yesterday
+            diff in 2L..6L -> labels.dates.weekday(d.iso)
             else -> "${d.day}.${d.month}.${d.year}"
         }
     }
@@ -99,11 +127,11 @@ internal fun RoleChip(role: ChatRole) {
 @Composable
 internal fun StatusTick(status: MessageStatus, modifier: Modifier = Modifier) {
     when (status) {
-        MessageStatus.Sending -> Icon(Icons.Outlined.Schedule, contentDescription = "Sending", tint = WeColors.ChatMeta, modifier = modifier)
-        MessageStatus.Sent -> Icon(Icons.Filled.Done, contentDescription = "Sent", tint = WeColors.ChatMeta, modifier = modifier)
-        MessageStatus.Delivered -> Icon(Icons.Filled.DoneAll, contentDescription = "Delivered", tint = WeColors.ChatMeta, modifier = modifier)
-        MessageStatus.Read -> Icon(Icons.Filled.DoneAll, contentDescription = "Read", tint = WeColors.ChatReadTick, modifier = modifier)
-        MessageStatus.Failed -> Icon(Icons.Filled.ErrorOutline, contentDescription = "Not sent", tint = WeColors.RedFg, modifier = modifier)
+        MessageStatus.Sending -> Icon(Icons.Outlined.Schedule, contentDescription = stringResource(Res.string.sending), tint = WeColors.ChatMeta, modifier = modifier)
+        MessageStatus.Sent -> Icon(Icons.Filled.Done, contentDescription = stringResource(Res.string.sent), tint = WeColors.ChatMeta, modifier = modifier)
+        MessageStatus.Delivered -> Icon(Icons.Filled.DoneAll, contentDescription = stringResource(Res.string.delivered), tint = WeColors.ChatMeta, modifier = modifier)
+        MessageStatus.Read -> Icon(Icons.Filled.DoneAll, contentDescription = stringResource(Res.string.read), tint = WeColors.ChatReadTick, modifier = modifier)
+        MessageStatus.Failed -> Icon(Icons.Filled.ErrorOutline, contentDescription = stringResource(Res.string.not_sent), tint = WeColors.RedFg, modifier = modifier)
     }
 }
 
@@ -111,8 +139,8 @@ internal fun StatusTick(status: MessageStatus, modifier: Modifier = Modifier) {
 @Composable
 internal fun ContactRow(user: ChatUser, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().background(Color.White)
-            .clickable(onClickLabel = "Chat with ${user.name}", role = Role.Button, onClick = onClick)
+        Modifier.fillMaxWidth().background(WeColors.Surface)
+            .clickable(onClickLabel = stringResource(Res.string.chat_with_x, user.name), role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

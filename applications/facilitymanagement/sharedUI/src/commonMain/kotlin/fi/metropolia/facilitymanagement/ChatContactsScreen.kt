@@ -1,5 +1,7 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,24 +38,24 @@ internal fun ChatContactsScreen(
     onBack: () -> Unit,
 ) {
     val grouped = remember(contacts) { contacts.groupBy { it.role } }
-    LazyColumn(Modifier.fillMaxSize().background(Color.White)) {
+    LazyColumn(Modifier.fillMaxSize().background(WeColors.Surface)) {
         item(key = "top", contentType = "top") {
             Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to chats", tint = WeColors.Ink)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.back_to_chats), tint = WeColors.Ink)
                 }
                 Column {
-                    Text("New chat", color = WeColors.Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text("$totalContacts contacts", color = WeColors.ChatMeta, fontSize = 12.sp)
+                    Text(stringResource(Res.string.new_chat), color = WeColors.Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text(stringResource(Res.string.x_contacts, totalContacts), color = WeColors.ChatMeta, fontSize = 12.sp)
                 }
             }
             Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                SearchBar<Nothing>(query = query, onQueryChange = onQueryChange, placeholder = "Search name, role or area")
+                SearchBar<Nothing>(query = query, onQueryChange = onQueryChange, placeholder = stringResource(Res.string.search_name_role_or_area))
             }
         }
         if (contacts.isEmpty()) {
             item(key = "empty", contentType = "empty") {
-                EmptyState(if (query.isBlank()) "No contacts available" else "No one matches \"$query\"")
+                EmptyState(if (query.isBlank()) stringResource(Res.string.no_contacts_available) else stringResource(Res.string.no_one_matches_x, query))
             }
         }
         ChatRole.entries.forEach { role ->

@@ -1,0 +1,63 @@
+# Local/self-hosted stack (part 13): PostgreSQL + the WeClean API server.
+#   cp .env.example .env   # then set POSTGRES_PASSWORD (and the ENTRA_* values for real sign-in)
+#   docker compose up --build
+# The database is created from database/init.sql on the first start (empty volume only).
+# Ports are bound to 127.0.0.1: put a TLS reverse proxy in front for anything public (backlog/DEPLOYMENT.md).
+services:
+  db:
+    build: ./database   # postgres:16 + database/init.sql (see database/Dockerfile)
+    restart: unless-stopped
+    environment:
+      # No POSTGRES_DB: database/init.sql creates facility_management itself (and the appuser role).
+      POSTGRES_USER: ${POSTGRES_USER:-weclean}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d facility_management"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Brings an existing database up to date on every start: re-runs the app additions of init.sql (safe to repeat).
+  migrate:
+    build: ./database
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-weclean}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    entrypoint: ["sh", "-c", "sed -n '/^-- >>> WECLEAN APP ADDITIONS/,$$p' /docker-entrypoint-initdb.d/01-init.sql | psql -q -v ON_ERROR_STOP=1 -h db -U \"$$POSTGRES_USER\" -d facility_management"]
+
+  server:
+    build: ./server
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-weclean}:${POSTGRES_PASSWORD}@db:5432/facility_management?sslmode=disable
+      PORT: "8080"
+      # "entra" for real sign-in (set the ENTRA_* values); "dev" trusts X-Dev-User and is for local testing only.
+      AUTH_MODE: ${AUTH_MODE:-dev}
+      ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-}
+      ENTRA_AUDIENCE: ${ENTRA_AUDIENCE:-}
+      ENTRA_REQUIRED_SCOPE: ${ENTRA_REQUIRED_SCOPE:-}
+      ENTRA_CIAM_DOMAIN: ${ENTRA_CIAM_DOMAIN:-}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+      RATE_LIMIT_RPS: ${RATE_LIMIT_RPS:-20}
+      RATE_LIMIT_BURST: ${RATE_LIMIT_BURST:-60}
+      # true only when a reverse proxy you run sets X-Forwarded-For.
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      # Push (optional): mount the service-account file read-only and point FCM_CREDENTIALS_FILE at it.
+      FCM_PROJECT_ID: ${FCM_PROJECT_ID:-}
+      FCM_CREDENTIALS_FILE: ${FCM_CREDENTIALS_FILE:-}
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:8080:8080"
+
+volumes:
+  db-data:

@@ -2,6 +2,8 @@ package fi.metropolia.facilitymanagement
 
 import fi.metropolia.facilitymanagement.data.Barcodes
 import fi.metropolia.facilitymanagement.data.MockData
+import fi.metropolia.facilitymanagement.data.Permissions
+import kotlinx.coroutines.flow.MutableStateFlow
 import fi.metropolia.facilitymanagement.data.StockStatus
 import fi.metropolia.facilitymanagement.data.repository.MockRepository
 import kotlin.test.AfterTest
@@ -22,7 +24,7 @@ class SuppliesViewModelTest {
     fun setUp() {
         TestMain.set()
         bus = MessageBus()
-        vm = SuppliesViewModel(MockRepository(), bus, searchDebounceMs = 0)
+        vm = SuppliesViewModel(MockRepository(), bus, searchDebounceMs = 0, permissions = MutableStateFlow(Permissions.Manager))
     }
 
     @AfterTest

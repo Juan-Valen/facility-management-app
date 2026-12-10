@@ -1,5 +1,7 @@
 package fi.metropolia.facilitymanagement
 
+import fi.metropolia.facilitymanagement.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,15 +56,16 @@ import fi.metropolia.facilitymanagement.data.Product
 import fi.metropolia.facilitymanagement.data.StockStatus
 
 @Composable
-internal fun SuppliesScreen(vm: SuppliesViewModel, onOpenCart: () -> Unit) {
+internal fun SuppliesScreen(vm: SuppliesViewModel, onOpenCart: () -> Unit, onOpenSuggestedOrder: () -> Unit = {}) {
     val state by vm.uiState.collectAsState()
     val scan = rememberBarcodeScanner(vm::onBarcodeScanned, vm::onScannerProblem)
-    val filterOptions = remember {
+    val labels = listOf(Res.string.all_products, Res.string.in_stock, Res.string.low_stock, Res.string.out_of_stock).map { stringResource(it) }
+    val filterOptions = remember(labels) {
         listOf(
-            FilterOption<StockStatus>("All products", null),
-            FilterOption("In stock", StockStatus.InStock),
-            FilterOption("Low stock", StockStatus.LowStock),
-            FilterOption("Out of stock", StockStatus.OutOfStock),
+            FilterOption<StockStatus>(labels[0], null),
+            FilterOption(labels[1], StockStatus.InStock),
+            FilterOption(labels[2], StockStatus.LowStock),
+            FilterOption(labels[3], StockStatus.OutOfStock),
         )
     }
     val products = state.visibleProducts
@@ -80,30 +83,45 @@ internal fun SuppliesScreen(vm: SuppliesViewModel, onOpenCart: () -> Unit) {
                     filterOptions = filterOptions,
                     selectedFilter = state.stockFilter,
                     onFilterSelected = vm::setStockFilter,
-                    placeholder = "Search name, ID or barcode",
+                    placeholder = stringResource(Res.string.search_name_id_or_barcode),
                     trailing = {
                         IconButton(onClick = scan) {
-                            Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan barcode", tint = WeColors.Teal)
+                            Icon(Icons.Filled.QrCodeScanner, contentDescription = stringResource(Res.string.scan_barcode), tint = WeColors.Teal)
                         }
                     },
                 )
+            }
+            if (state.canAddProducts && state.lowStockCount > 0 && state.scannedBarcode == null) {
+                item(key = "low-stock", contentType = "low-stock") {
+                    WeCard(onClick = onOpenSuggestedOrder) {
+                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.PriorityHigh, contentDescription = null, tint = WeColors.RedFg)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(Res.string.x_product_s_low_on_stock, state.lowStockCount), color = WeColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                Text(stringResource(Res.string.open_the_suggested_order), color = WeColors.Muted, fontSize = 13.sp)
+                            }
+                            Text("›", color = WeColors.Muted, fontSize = 22.sp)
+                        }
+                    }
+                }
             }
             val scanned = state.scannedProduct
             if (scanned != null) {
                 item(key = "clear-scan", contentType = "label") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Scanned ${scanned.barcode}", color = WeColors.Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                        TextButton(onClick = vm::clearScan) { Text("Show all products", color = WeColors.Primary) }
+                        Text(stringResource(Res.string.scanned_x, scanned.barcode), color = WeColors.Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        TextButton(onClick = vm::clearScan) { Text(stringResource(Res.string.show_all_products), color = WeColors.Primary) }
                     }
                 }
             } else if (state.query.isNotBlank() || state.stockFilter != null) {
                 item(key = "count", contentType = "label") {
-                    Text("${products.size} product(s) found", color = WeColors.Muted, fontSize = 13.sp)
+                    Text(stringResource(Res.string.x_product_s_found, products.size), color = WeColors.Muted, fontSize = 13.sp)
                 }
             }
             if (products.isEmpty()) {
                 item(key = "empty", contentType = "empty") {
-                    EmptyState(if (state.isLoading) "Loading…" else "No products found")
+                    EmptyState(if (state.isLoading) stringResource(Res.string.loading) else stringResource(Res.string.no_products_found))
                 }
             }
             items(products, key = { it.id }, contentType = { "product" }) { product ->
@@ -134,7 +152,7 @@ internal fun SuppliesScreen(vm: SuppliesViewModel, onOpenCart: () -> Unit) {
             saving = state.savingProduct,
             onScanAgain = { vm.dismissNotFound(); scan() },
             onSearch = vm::searchInsteadOfScan,
-            onCreate = vm::createScannedProduct,
+            onCreate = if (state.canAddProducts) vm::createScannedProduct else null,
             onDismiss = vm::dismissNotFound,
         )
     }
@@ -145,14 +163,14 @@ internal fun SuppliesScreen(vm: SuppliesViewModel, onOpenCart: () -> Unit) {
             title = { Text(product.name) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("${product.id} • Barcode ${product.barcode}", color = WeColors.Muted, fontSize = 12.sp)
+                    Text(stringResource(Res.string.x_barcode_x, product.id, product.barcode), color = WeColors.Muted, fontSize = 12.sp)
                     Text(product.description)
                     if (product.details.isNotBlank()) Text(product.details)
-                    Text("In stock: ${product.stock}", fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(Res.string.in_stock_x, product.stock), fontWeight = FontWeight.SemiBold)
                     val inCart = state.inCart(product.id)
                     if (inCart > 0) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("In cart", modifier = Modifier.weight(1f))
+                            Text(stringResource(Res.string.in_cart), modifier = Modifier.weight(1f))
                             QuantityStepper(
                                 quantity = inCart,
                                 max = product.stock,
@@ -166,13 +184,13 @@ internal fun SuppliesScreen(vm: SuppliesViewModel, onOpenCart: () -> Unit) {
             confirmButton = {
                 if (state.inCart(product.id) == 0) {
                     TextButton(onClick = { vm.addToCart(product) }, enabled = product.stock > 0) {
-                        Text(if (product.stock > 0) "Add to Cart" else "Out of stock")
+                        Text(if (product.stock > 0) stringResource(Res.string.add_to_cart) else stringResource(Res.string.out_of_stock))
                     }
                 } else {
-                    TextButton(onClick = { vm.showDetails(null) }) { Text("Done") }
+                    TextButton(onClick = { vm.showDetails(null) }) { Text(stringResource(Res.string.done)) }
                 }
             },
-            dismissButton = { TextButton(onClick = { vm.showDetails(null) }) { Text("Close") } }
+            dismissButton = { TextButton(onClick = { vm.showDetails(null) }) { Text(stringResource(Res.string.close)) } }
         )
     }
 }
@@ -184,14 +202,14 @@ private fun CartBar(count: Int, lines: Int, onClick: () -> Unit, modifier: Modif
         onClick = onClick,
         modifier = modifier.fillMaxWidth().height(56.dp),
         shape = RoundedCornerShape(14.dp),
-        color = WeColors.Navy,
+        color = WeColors.Accent,
         shadowElevation = 6.dp,
     ) {
         Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.ShoppingCart, contentDescription = null, tint = Color.White)
             Spacer(Modifier.width(12.dp))
-            Text("$count item(s) • $lines product(s)", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Text("View cart", color = Color.White, fontWeight = FontWeight.Bold)
+            Text(stringResource(Res.string.x_item_s_x_product_s, count, lines), color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(stringResource(Res.string.view_cart), color = Color.White, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -200,8 +218,15 @@ private fun CartBar(count: Int, lines: Int, onClick: () -> Unit, modifier: Modif
 @Composable
 internal expect fun rememberBarcodeScanner(onCode: (String) -> Unit, onProblem: (String) -> Unit): () -> Unit
 
-internal const val CAMERA_UNAVAILABLE = "Camera isn't available. Type the barcode in the search bar."
-internal const val NO_BARCODE_IN_PHOTO = "No barcode found in that photo. Try a sharper picture or type the code."
+/** Scanner problems, resolved in composition so the platform scanners can report them in the user's language. */
+internal data class ScannerMessages(val cameraUnavailable: String, val noBarcodeInPhoto: String)
+
+@Composable
+internal fun rememberScannerMessages(): ScannerMessages {
+    val a = stringResource(Res.string.camera_isn_t_available_type_the)
+    val b = stringResource(Res.string.no_barcode_found_in_that_photo)
+    return remember(a, b) { ScannerMessages(a, b) }
+}
 /** A scanned barcode with no product: scan again, search by name, or add it as a new product. */
 @Composable
 private fun NotFoundDialog(
@@ -209,7 +234,8 @@ private fun NotFoundDialog(
     saving: Boolean,
     onScanAgain: () -> Unit,
     onSearch: () -> Unit,
-    onCreate: (name: String, description: String, stock: Int) -> Unit,
+    /** null: this role can't add products (a manager has to). */
+    onCreate: ((name: String, description: String, stock: Int) -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     var adding by rememberSaveable(barcode) { mutableStateOf(false) }
@@ -221,28 +247,31 @@ private fun NotFoundDialog(
 
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
-        title = { Text(if (adding) "Add product" else "Product not found") },
+        title = { Text(if (adding) stringResource(Res.string.add_product) else stringResource(Res.string.product_not_found)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Barcode $barcode", color = WeColors.Muted, fontSize = 13.sp)
+                Text(stringResource(Res.string.barcode_x, barcode), color = WeColors.Muted, fontSize = 13.sp)
                 if (!adding) {
-                    Text("This barcode isn't in WeClean yet. Scan again, search by name, or add it as a new product.")
+                    Text(
+                        if (onCreate != null) stringResource(Res.string.this_barcode_isn_t_in_weclean)
+                        else stringResource(Res.string.this_barcode_isn_t_in_weclean_2)
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = onScanAgain) { Text("Scan again") }
-                        TextButton(onClick = onSearch) { Text("Search by name") }
+                        TextButton(onClick = onScanAgain) { Text(stringResource(Res.string.scan_again)) }
+                        TextButton(onClick = onSearch) { Text(stringResource(Res.string.search_by_name)) }
                     }
                 } else {
                     OutlinedTextField(
                         value = name, onValueChange = { name = it.take(50) }, singleLine = true,
-                        label = { Text("Name") }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(Res.string.name)) }, modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
                         value = description, onValueChange = { description = it.take(250) },
-                        label = { Text("Description (optional)") }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(Res.string.description_optional)) }, modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
                         value = stockText, onValueChange = { stockText = it.filter(Char::isDigit).take(6) }, singleLine = true,
-                        label = { Text("In stock") }, isError = stock == null,
+                        label = { Text(stringResource(Res.string.in_stock)) }, isError = stock == null,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -251,16 +280,16 @@ private fun NotFoundDialog(
         },
         confirmButton = {
             if (adding) {
-                TextButton(onClick = { onCreate(name, description, stock ?: 0) }, enabled = valid && !saving) {
-                    Text(if (saving) "Saving…" else "Save")
+                TextButton(onClick = { onCreate?.invoke(name, description, stock ?: 0) }, enabled = valid && !saving) {
+                    Text(if (saving) stringResource(Res.string.saving) else stringResource(Res.string.save))
                 }
-            } else {
-                TextButton(onClick = { adding = true }) { Text("Add product") }
+            } else if (onCreate != null) {
+                TextButton(onClick = { adding = true }) { Text(stringResource(Res.string.add_product)) }
             }
         },
         dismissButton = {
             TextButton(onClick = { if (adding) adding = false else onDismiss() }, enabled = !saving) {
-                Text(if (adding) "Back" else "Close")
+                Text(if (adding) stringResource(Res.string.back) else stringResource(Res.string.close))
             }
         },
     )
@@ -285,7 +314,7 @@ private fun ProductCard(
                 )
                 if (inCart > 0) {
                     Spacer(Modifier.width(6.dp))
-                    StatusChip("In cart: $inCart", WeColors.GreenBg, WeColors.GreenFg)
+                    StatusChip(stringResource(Res.string.in_cart_x, inCart), WeColors.GreenBg, WeColors.GreenFg)
                 }
                 Spacer(Modifier.weight(1f))
                 StockChip(product)
@@ -310,7 +339,7 @@ private fun ProductCard(
                 ) {
                     Icon(Icons.Outlined.Info, contentDescription = null, tint = WeColors.Ink, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Product Details", color = WeColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(Res.string.product_details), color = WeColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
                 if (inCart > 0) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -322,13 +351,13 @@ private fun ProductCard(
                         enabled = product.status != StockStatus.OutOfStock,
                         modifier = Modifier.weight(1f).height(44.dp),
                         shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = WeColors.Primary),
+                        colors = ButtonDefaults.buttonColors(containerColor = WeColors.ButtonFill, contentColor = WeColors.OnAccent),
                         contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
                         Icon(Icons.Filled.AddShoppingCart, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            if (product.status == StockStatus.OutOfStock) "Unavailable" else "Add to Cart",
+                            if (product.status == StockStatus.OutOfStock) stringResource(Res.string.unavailable) else stringResource(Res.string.add_to_cart),
                             fontSize = 13.sp, fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -350,7 +379,7 @@ internal fun ProductThumb(size: Int = 56) {
 
 @Composable
 internal fun StockChip(product: Product) = when (product.status) {
-    StockStatus.InStock -> StatusChip("In Stock (${product.stock})", WeColors.BlueBg, WeColors.BlueFg, Icons.Filled.CheckCircle)
-    StockStatus.LowStock -> StatusChip("Low Stock (${product.stock})", WeColors.RedBg, WeColors.RedFg, Icons.Filled.PriorityHigh)
-    StockStatus.OutOfStock -> StatusChip("Out of Stock", WeColors.NeutralChip, WeColors.Muted)
+    StockStatus.InStock -> StatusChip(stringResource(Res.string.in_stock_x_2, product.stock), WeColors.BlueBg, WeColors.BlueFg, Icons.Filled.CheckCircle)
+    StockStatus.LowStock -> StatusChip(stringResource(Res.string.low_stock_x, product.stock), WeColors.RedBg, WeColors.RedFg, Icons.Filled.PriorityHigh)
+    StockStatus.OutOfStock -> StatusChip(stringResource(Res.string.out_of_stock_2), WeColors.NeutralChip, WeColors.Muted)
 }
